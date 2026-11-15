@@ -8,8 +8,7 @@ public class EatAction : IUtilityAction
 
     public void Execute(Animal animal)
     {
-        // Buscamos directamente el componente Food
-        GameObject targetFood = animal.BuscarRecurso<Food>(true,50f);
+        GameObject targetFood = animal.BuscarRecurso<Food>(true);
 
         if (targetFood == null)
         {
@@ -26,7 +25,12 @@ public class EatAction : IUtilityAction
                 animal.hunger = Mathf.Max(animal.hunger, 0f);
                 Debug.Log("ya comi ñamñam");
             }
-            Object.Destroy(targetFood);
+
+            //oculta la comida y la reactiva dsp de 5 segundos
+            if (ResourceRespawner.Instance != null)
+                ResourceRespawner.Instance.RespawnAfterDelay(targetFood, 5f);
+            else
+                targetFood.SetActive(false);
         }
         else
         {

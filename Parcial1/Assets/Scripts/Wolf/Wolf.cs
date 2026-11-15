@@ -47,7 +47,7 @@ public class Wolf : Animal
         huntState.AddTransition(WolfTrigger.NeedRest, restState);
 
         eatState.AddTransition(WolfTrigger.StartPatrol, patrolState);
-        eatState.AddTransition(WolfTrigger.SpotPrey, huntState); // Si ve una oveja mientras va por carne, puede cazarla
+        eatState.AddTransition(WolfTrigger.SpotPrey, huntState);
         eatState.AddTransition(WolfTrigger.NeedWater, drinkState);
         eatState.AddTransition(WolfTrigger.NeedRest, restState);
 
@@ -61,7 +61,7 @@ public class Wolf : Animal
         // --- ESTADO 1: PATRULLAR ---
         patrolState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] Entrando a estado: PATROL");
+            Debug.Log("[Wolf FSM]  yendo al estado PATROL");
             // Suscripción dinámica: solo escucha detecciones de comida/presa al patrullar
             OnPreySpotted += ReactToSpottedPrey;
             OnMeatSpotted += ReactToSpottedMeat;
@@ -96,7 +96,7 @@ public class Wolf : Animal
 
         patrolState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado: PATROL");
+            Debug.Log("[Wolf FSM] saliendo de estado PATROL");
             OnPreySpotted -= ReactToSpottedPrey;
             OnMeatSpotted -= ReactToSpottedMeat;
         };
@@ -104,7 +104,7 @@ public class Wolf : Animal
         // --- ESTADO 2: CAZAR OVEJA ---
         huntState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] Entrando a estado: HUNT (Persiguiendo oveja)");
+            Debug.Log("[Wolf FSM]  yendo al estado HUNT)");
             speed = _baseSpeed * huntSpeedMultiplier;
         };
 
@@ -114,7 +114,7 @@ public class Wolf : Animal
 
             if (_currentTarget == null || !_currentTarget.gameObject.activeInHierarchy)
             {
-                Debug.Log("[Wolf] La presa desapareció. Volviendo a patrullar.");
+                Debug.Log("[Wolf] la presa desapareció. Volviendo a patrullar.");
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 return;
@@ -124,7 +124,7 @@ public class Wolf : Animal
 
             if (distance > detectionRadius * 1.4f)
             {
-                Debug.Log("[Wolf] La oveja escapó de mi rango de visión.");
+                Debug.Log("[Wolf] la oveja se fue de mi rango de visión.");
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -134,7 +134,7 @@ public class Wolf : Animal
                 if (sheep != null) sheep.Die();
 
                 hunger = Mathf.Clamp(hunger - 65f, 0f, 100f);
-                Debug.Log("[Wolf] ¡Cacé y comí una oveja! Hambre actual: " + hunger);
+                Debug.Log("[Wolf] cace una oveja ñam");
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -146,14 +146,14 @@ public class Wolf : Animal
 
         huntState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado: HUNT");
+            Debug.Log("[Wolf] saliendo de estado HUNT");
             speed = _baseSpeed;
         };
 
         // --- ESTADO 3: COMER CARNE DEL PISO ---
         eatState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] Entrando a estado: EAT (Yendo por carne del suelo)");
+            Debug.Log("[Wolf FSM] yendo al estado EAT");
         };
 
         eatState.OnUpdate += () =>
@@ -184,11 +184,15 @@ public class Wolf : Animal
                 if (meat != null)
                 {
                     hunger = Mathf.Clamp(hunger - meat.nutrition, 0f, 100f);
-                    Debug.Log("[Wolf] ¡Ya comí carne del suelo! Hambre actual: " + hunger);
+                    Debug.Log("[Wolf] ya comi la carne");
                 }
 
-                _currentTarget.gameObject.SetActive(false);
-                Destroy(_currentTarget.gameObject);
+                //oculta la carne y la reactiva dsp de 5 segundos
+                if (ResourceRespawner.Instance != null)
+                    ResourceRespawner.Instance.RespawnAfterDelay(_currentTarget.gameObject, 5f);
+                else
+                    _currentTarget.gameObject.SetActive(false);
+
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -200,14 +204,14 @@ public class Wolf : Animal
 
         eatState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado: EAT");
+            Debug.Log("[Wolf FSM] Saliendo de estado EAT");
             _currentTarget = null;
         };
 
         // --- ESTADO 4: TOMAR AGUA ---
         drinkState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] Entrando a estado: DRINK");
+            Debug.Log("[Wolf FSM]  yendo al estado DRINK");
             _currentTarget = FindClosestWater();
         };
 
@@ -222,7 +226,7 @@ public class Wolf : Animal
             if (Vector3.Distance(transform.position, _currentTarget.position) <= 2.5f)
             {
                 thirst = 0f;
-                Debug.Log("[Wolf] ¡Ya tomé agua en " + _currentTarget.name + "!");
+                Debug.Log("[Wolf] ya tome agua");
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -234,14 +238,14 @@ public class Wolf : Animal
 
         drinkState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado: DRINK");
+            Debug.Log("[Wolf FSM] Saliendo de estado DRINK");
             _currentTarget = null;
         };
 
         // --- ESTADO 5: DESCANSAR ---
         restState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] Entrando a estado: REST");
+            Debug.Log("[Wolf FSM]  yendo al estado REST");
             _currentTarget = FindClosestRestZone();
         };
 
@@ -263,7 +267,7 @@ public class Wolf : Animal
                 if (energy >= 100f)
                 {
                     energy = 100f;
-                    Debug.Log("[Wolf] ¡Ya descansé por completo en " + _currentTarget.name + "!");
+                    Debug.Log("[Wolf] descanse");
                     _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 }
             }
@@ -271,7 +275,7 @@ public class Wolf : Animal
 
         restState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado: REST");
+            Debug.Log("[Wolf FSM] Saliendo de estado REST");
             _currentTarget = null;
         };
 
@@ -287,9 +291,7 @@ public class Wolf : Animal
 
     protected override void EvaluateAction() { }
 
-    // =========================================================
     // CALLBACKS DE EVENTOS DINÁMICOS
-    // =========================================================
     private void ReactToSpottedPrey(Sheep prey)
     {
         Debug.Log("[Wolf Evento] ¡Oveja avistada: " + prey.name + "! Iniciando caza.");
@@ -304,9 +306,7 @@ public class Wolf : Animal
         _fsm.TriggerInput(WolfTrigger.SpotMeat);
     }
 
-    // =========================================================
     // MÉTODOS DE NAVEGACIÓN Y DETECCIÓN (VÍA SPATIAL GRID)
-    // =========================================================
     private void MoveAlongWaypoints()
     {
         if (waypoints == null || waypoints.Length == 0) return;
@@ -372,7 +372,7 @@ public class Wolf : Animal
 
         //rango maximo antes de perder de vista a la oveja (naranja)
         Gizmos.color = new Color(1f, 0.5f, 0f, 0.5f);
-        Gizmos.DrawWireSphere(transform.position, detectionRadius * 1.4f);
+        Gizmos.DrawWireSphere(transform.position, detectionRadius * 1.5f);
 
         // rango del ataque (rojo)
         Gizmos.color = Color.red;
