@@ -41,7 +41,6 @@ public abstract class Animal : MonoBehaviour
             Die();
             return;
         }
-
         EvaluateAction();
     }
 
@@ -51,7 +50,6 @@ public abstract class Animal : MonoBehaviour
     {
         if (_actions == null || _actions.Count == 0) return;
 
-        // PARCIAL 1 - Grupo 1 (Where, FirstOrDefault) + Grupo 2 (OrderByDescending)
         _currentAction = _actions
             .Where(action => action.GetScore(this) >= 10f)
             .OrderByDescending(action => action.GetScore(this))
@@ -60,14 +58,11 @@ public abstract class Animal : MonoBehaviour
         _currentAction?.Execute(this);
     }
 
-    // =========================================================
-    // BÚSQUEDA ESPACIAL CON LINQ (GRUPOS 1, 2, 3) + TUPLA + TIPO ANÓNIMO + AGGREGATE
-    // =========================================================
     public GameObject BuscarRecurso<T>(bool evaluateEcosystemFactors, float radius = 15f) where T : Component
     {
         if (spatialGrid == null) return null;
 
-        // TP2 - TUPLA: Límites espaciales (Min y Max) para la consulta AABB
+        //tupla (de dos Vector3) guarda los limites (min y max) para preguntarle a la query
         (Vector3 min, Vector3 max) searchBounds = (
             transform.position + new Vector3(-radius, 0, -radius),
             transform.position + new Vector3(radius, 0, radius)
@@ -80,27 +75,22 @@ public abstract class Animal : MonoBehaviour
             return diff.sqrMagnitude <= radius * radius;
         });
 
-        // PARCIAL 1 - Grupo 1 (Where, Select) + Grupo 3 (ToList)
         var filteredResources = nearbyEntities
             .Where(e => e != null && e.gameObject.activeInHierarchy && e.gameObject != this.gameObject)
             .Select(e => e.GetComponent<T>())
             .Where(comp => comp != null)
             .ToList();
 
-        // PARCIAL 1 - Grupo 3 (Any): Verifica si hay al menos un recurso válido
-        if (!filteredResources.Any()) return null;
+        if (!filteredResources.Any()) return null; //any verifica si hay al menos un recurso valido
 
-        // Si es una búsqueda simple (ej. agua o descanso), devolvemos el más cercano
         if (!evaluateEcosystemFactors)
         {
-            // PARCIAL 1 - Grupo 2 (OrderBy) + Grupo 1 (FirstOrDefault)
             return filteredResources
                 .OrderBy(r => Vector3.Distance(transform.position, r.transform.position))
                 .FirstOrDefault()?.gameObject;
         }
 
-        // TP2 - TIPO ANÓNIMO + PARCIAL 1 (Grupo 1: Select, Take | Grupo 2: OrderByDescending)
-        // Evaluamos hasta los 5 candidatos más prometedores combinando nutrición, distancia y energía
+        // evaluamos hasta los 5 mejores candidatos que den mas nutrición, distancia y energía
         var evaluatedCandidates = filteredResources
             .Select(res =>
             {
@@ -114,7 +104,7 @@ public abstract class Animal : MonoBehaviour
                 float energyCost = dist * (100f / Mathf.Max(energy, 10f));
                 float finalUtility = (nutritionValue * 2f) - dist - (energyCost * 0.5f);
 
-                // Tipo Anónimo con los datos tácticos del recurso
+                //tipo anonimo con los datos del recurso, se crea en ese momento y dsp se descarta para no guardar info extra
                 return new
                 {
                     TargetObject = res.gameObject,
@@ -123,15 +113,14 @@ public abstract class Animal : MonoBehaviour
                     UtilityScore = finalUtility
                 };
             })
-            .OrderByDescending(c => c.UtilityScore) // Grupo 2
-            .Take(5)                               // Grupo 1
-            .ToList();                             // Grupo 3
+            .OrderByDescending(c => c.UtilityScore)
+            .Take(5)
+            .ToList();
 
-        // TP2 - AGGREGATE: Combina los candidatos evaluados comparando su puntaje compuesto
+        //aggregate recorre y compara los datos (del tipo anonimo) de los candidatos y se queda con el mejor mediante un bool, tomandolo como objetivo y yendo hacia ese recurso
         var bestCandidate = evaluatedCandidates.Aggregate((bestSoFar, current) =>
             current.UtilityScore > bestSoFar.UtilityScore ? current : bestSoFar
         );
-
         return bestCandidate?.TargetObject;
     }
 
@@ -147,7 +136,6 @@ public abstract class Animal : MonoBehaviour
 
     public void ExecuteFallbackPatrol()
     {
-        // PARCIAL 1 - Grupo 3 (OfType) + Grupo 1 (FirstOrDefault)
         var patrol = _actions.OfType<PatrolAction>().FirstOrDefault();
         patrol?.Execute(this);
     }

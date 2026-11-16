@@ -12,7 +12,7 @@ public class RestAction : IUtilityAction
 
     public void Execute(Animal animal)
     {
-        // Buscamos el componente RestZone
+        //buscamos el componente restzone
         GameObject restZone = animal.BuscarRecurso<RestZone>(false,50f);
 
         if (restZone == null)

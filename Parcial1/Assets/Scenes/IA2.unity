@@ -556,7 +556,7 @@ MonoBehaviour:
   spatialGrid: {fileID: 643295373}
   detectionRadius: 4
   resourceSearchRadius: 50
-  attackRange: 1.5
+  attackRange: 2
   huntSpeedMultiplier: 1.35
 --- !u!114 &99064511
 MonoBehaviour:
@@ -5537,10 +5537,6 @@ PrefabInstance:
     - target: {fileID: 1868461998570734803, guid: d4d6ee78313566d4fb5c9a6ce2e66e80, type: 3}
       propertyPath: animator
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1868461998570734802, guid: d4d6ee78313566d4fb5c9a6ce2e66e80, type: 3}
-      propertyPath: m_Name
-      value: Sheep2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

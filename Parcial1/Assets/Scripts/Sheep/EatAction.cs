@@ -23,7 +23,7 @@ public class EatAction : IUtilityAction
             {
                 animal.hunger -= food.nutrition;
                 animal.hunger = Mathf.Max(animal.hunger, 0f);
-                Debug.Log("ya comi ñamñam");
+                Debug.Log("(OVEJA) ya comi ñamñam");
             }
 
             //oculta la comida y la reactiva dsp de 5 segundos

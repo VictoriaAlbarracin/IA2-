@@ -5,7 +5,6 @@ using UnityEngine;
 
 public class Wolf : Animal
 {
-    // Inputs que disparan las transiciones entre los 5 estados
     public enum WolfTrigger { StartPatrol, SpotPrey, SpotMeat, NeedWater, NeedRest }
 
     private WolfStateMachine<WolfTrigger> _fsm;
@@ -20,7 +19,7 @@ public class Wolf : Animal
     private Transform _currentWaypoint;
     private float _baseSpeed;
 
-    // Eventos cuya suscripción cambia dinámicamente según el estado actual
+    //eventos donde la suscripcion cambia según el estado actual
     public event Action<Sheep> OnPreySpotted;
     public event Action<Meat> OnMeatSpotted;
 
@@ -29,14 +28,14 @@ public class Wolf : Animal
         _baseSpeed = speed;
         _actions = new List<IUtilityAction>();
 
-        // 1. CREACIÓN DE LOS 5 ESTADOS
+        //creacion de los 5 estados
         var patrolState = new WolfState<WolfTrigger>("Patrol");
         var huntState = new WolfState<WolfTrigger>("Hunt");
         var eatState = new WolfState<WolfTrigger>("Eat");
         var drinkState = new WolfState<WolfTrigger>("Drink");
         var restState = new WolfState<WolfTrigger>("Rest");
 
-        // 2. CONFIGURACIÓN DE TRANSICIONES
+        //configuracion de las transiciones
         patrolState.AddTransition(WolfTrigger.SpotPrey, huntState);
         patrolState.AddTransition(WolfTrigger.SpotMeat, eatState);
         patrolState.AddTransition(WolfTrigger.NeedWater, drinkState);
@@ -56,13 +55,11 @@ public class Wolf : Animal
 
         restState.AddTransition(WolfTrigger.StartPatrol, patrolState);
 
-        // 3. DEFINICIÓN DE COMPORTAMIENTOS POR ESTADO (OnEnter / OnUpdate / OnExit)
-
-        // --- ESTADO 1: PATRULLAR ---
+        //estado 1: patrullar
         patrolState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM]  yendo al estado PATROL");
-            // Suscripción dinámica: solo escucha detecciones de comida/presa al patrullar
+            //suscripcion: solo busca la oveja o la comida al patrullar
             OnPreySpotted += ReactToSpottedPrey;
             OnMeatSpotted += ReactToSpottedMeat;
         };
@@ -74,7 +71,7 @@ public class Wolf : Animal
 
             if (hunger >= 30f)
             {
-                // Prioridad 1: Si ve una oveja en rango de visión, la caza
+                //prioridad 1: si ve una oveja en rango de visión, la caza
                 Sheep prey = DetectClosestSheep();
                 if (prey != null)
                 {
@@ -82,7 +79,7 @@ public class Wolf : Animal
                     return;
                 }
 
-                // Prioridad 2: Si no hay ovejas cerca, busca carne en el piso
+                //prioridad 2: si no hay ovejas cerca, busca carne en el piso
                 Meat meat = DetectClosestMeat();
                 if (meat != null)
                 {
@@ -101,7 +98,7 @@ public class Wolf : Animal
             OnMeatSpotted -= ReactToSpottedMeat;
         };
 
-        // --- ESTADO 2: CAZAR OVEJA ---
+        //eestado 2: cazar la oveja
         huntState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM]  yendo al estado HUNT)");
@@ -150,7 +147,7 @@ public class Wolf : Animal
             speed = _baseSpeed;
         };
 
-        // --- ESTADO 3: COMER CARNE DEL PISO ---
+        //estado 3: buscar la meat
         eatState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM] yendo al estado EAT");
@@ -160,7 +157,7 @@ public class Wolf : Animal
         {
             if (energy <= 15f) { _fsm.TriggerInput(WolfTrigger.NeedRest); return; }
 
-            // Si aparece una oveja en rango mientras camina hacia la carne, cambia a cazarla
+            //si aparece una oveja en rango mientras camina hacia la carne, cambia a cazarla
             Sheep nearbyPrey = DetectClosestSheep();
             if (nearbyPrey != null)
             {
@@ -208,7 +205,7 @@ public class Wolf : Animal
             _currentTarget = null;
         };
 
-        // --- ESTADO 4: TOMAR AGUA ---
+        //estado 4: tomar aguita
         drinkState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM]  yendo al estado DRINK");
@@ -242,7 +239,7 @@ public class Wolf : Animal
             _currentTarget = null;
         };
 
-        // --- ESTADO 5: DESCANSAR ---
+        //estado 5: descansar
         restState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM]  yendo al estado REST");
@@ -279,7 +276,7 @@ public class Wolf : Animal
             _currentTarget = null;
         };
 
-        // 4. INICIALIZACIÓN DE LA MÁQUINA DE ESTADOS
+        //inicializacion de la statemachine
         _fsm = new WolfStateMachine<WolfTrigger>(patrolState);
     }
 
@@ -291,22 +288,21 @@ public class Wolf : Animal
 
     protected override void EvaluateAction() { }
 
-    // CALLBACKS DE EVENTOS DINÁMICOS
+    //callback de los eventos
     private void ReactToSpottedPrey(Sheep prey)
     {
-        Debug.Log("[Wolf Evento] ¡Oveja avistada: " + prey.name + "! Iniciando caza.");
+        Debug.Log("[Wolf Event] vi a la oveja, la quiero cazar");
         _currentTarget = prey.transform;
         _fsm.TriggerInput(WolfTrigger.SpotPrey);
     }
 
     private void ReactToSpottedMeat(Meat meat)
     {
-        Debug.Log("[Wolf Evento] ¡Carne detectada en el piso: " + meat.name + "!");
+        Debug.Log("[Wolf Event] vi la carnesita");
         _currentTarget = meat.transform;
         _fsm.TriggerInput(WolfTrigger.SpotMeat);
     }
 
-    // MÉTODOS DE NAVEGACIÓN Y DETECCIÓN (VÍA SPATIAL GRID)
     private void MoveAlongWaypoints()
     {
         if (waypoints == null || waypoints.Length == 0) return;
@@ -364,7 +360,7 @@ public class Wolf : Animal
         return fallback != null ? fallback.transform : null;
     }
 
-    private void OnDrawGizmos() //gizmos para visualizar el rango de vision del wofl
+    private void OnDrawGizmos() //gizmos para visualizar el rango de vision del wolf
     {
         //rango de detección de la oveja 8amarillo)
         Gizmos.color = Color.yellow;
