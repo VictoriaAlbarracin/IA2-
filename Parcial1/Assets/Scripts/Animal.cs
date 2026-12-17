@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -41,6 +42,7 @@ public abstract class Animal : MonoBehaviour
             Die();
             return;
         }
+
         EvaluateAction();
     }
 
@@ -48,7 +50,8 @@ public abstract class Animal : MonoBehaviour
 
     protected virtual void EvaluateAction()
     {
-        if (_actions == null || _actions.Count == 0) return;
+        if (_actions == null || _actions.Count == 0)
+            return;
 
         _currentAction = _actions
             .Where(action => action.GetScore(this) >= 10f)
@@ -58,58 +61,84 @@ public abstract class Animal : MonoBehaviour
         _currentAction?.Execute(this);
     }
 
-    public GameObject BuscarRecurso<T>(bool evaluateEcosystemFactors, float radius = 15f) where T : Component
+    public GameObject BuscarRecurso<T>(
+        bool evaluateEcosystemFactors,
+        float radius = 15f
+    ) where T : Component
     {
-        if (spatialGrid == null) return null;
+        if (spatialGrid == null)
+            return null;
 
-        //tupla (de dos Vector3) guarda los limites (min y max) para preguntarle a la query
+        // Tupla con los limites de busqueda
         (Vector3 min, Vector3 max) searchBounds = (
             transform.position + new Vector3(-radius, 0, -radius),
             transform.position + new Vector3(radius, 0, radius)
         );
 
-        var nearbyEntities = spatialGrid.Query(searchBounds.min, searchBounds.max, pos =>
-        {
-            Vector3 diff = pos - transform.position;
-            diff.y = 0;
-            return diff.sqrMagnitude <= radius * radius;
-        });
+        var nearbyEntities = spatialGrid.Query(
+            searchBounds.min,
+            searchBounds.max,
+            pos =>
+            {
+                Vector3 diff = pos - transform.position;
+                diff.y = 0;
+
+                return diff.sqrMagnitude <= radius * radius;
+            }
+        );
 
         var filteredResources = nearbyEntities
-            .Where(e => e != null && e.gameObject.activeInHierarchy && e.gameObject != this.gameObject)
+            .Where(e =>
+                e != null &&
+                e.gameObject.activeInHierarchy &&
+                e.gameObject != this.gameObject
+            )
             .Select(e => e.GetComponent<T>())
             .Where(comp => comp != null)
             .ToList();
 
-        if (!filteredResources.Any()) return null; //any verifica si hay al menos un recurso valido
+        if (!filteredResources.Any())
+            return null;
 
         if (!evaluateEcosystemFactors)
         {
             return filteredResources
-                .OrderBy(r => Vector3.Distance(transform.position, r.transform.position))
+                .OrderBy(r => Vector3.Distance(
+                    transform.position,
+                    r.transform.position
+                ))
                 .FirstOrDefault()?.gameObject;
         }
 
-        // evaluamos hasta los 5 mejores candidatos que den mas nutrición, distancia y energía
+        // Evaluamos los candidatos
         var evaluatedCandidates = filteredResources
             .Select(res =>
             {
-                float dist = Vector3.Distance(transform.position, res.transform.position);
+                float dist = Vector3.Distance(
+                    transform.position,
+                    res.transform.position
+                );
+
                 float nutritionValue = 0f;
 
-                if (res is Food food) nutritionValue = food.nutrition;
-                else if (res is Meat meat) nutritionValue = meat.nutrition;
-                else if (res is Sheep) nutritionValue = 65f;
+                if (res is Food food)
+                    nutritionValue = food.nutrition;
+
+                else if (res is Meat meat)
+                    nutritionValue = meat.nutrition;
+
+                else if (res is Sheep)
+                    nutritionValue = 65f;
 
                 float energyCost = dist * (100f / Mathf.Max(energy, 10f));
-                float finalUtility = (nutritionValue * 2f) - dist - (energyCost * 0.5f);
 
-                //tipo anonimo con los datos del recurso, se crea en ese momento y dsp se descarta para no guardar info extra
+                float finalUtility =
+                    (nutritionValue * 2f) - dist - (energyCost * 0.5f);
+
+                // Tipo anonimo con los datos necesarios
                 return new
                 {
                     TargetObject = res.gameObject,
-                    Distance = dist,
-                    Nutrition = nutritionValue,
                     UtilityScore = finalUtility
                 };
             })
@@ -117,16 +146,21 @@ public abstract class Animal : MonoBehaviour
             .Take(5)
             .ToList();
 
-        //aggregate recorre y compara los datos (del tipo anonimo) de los candidatos y se queda con el mejor mediante un bool, tomandolo como objetivo y yendo hacia ese recurso
-        var bestCandidate = evaluatedCandidates.Aggregate((bestSoFar, current) =>
-            current.UtilityScore > bestSoFar.UtilityScore ? current : bestSoFar
+        // Aggregate: selecciona el candidato con mayor utilidad
+        var bestCandidate = evaluatedCandidates.Aggregate(
+            (bestSoFar, current) =>
+                current.UtilityScore > bestSoFar.UtilityScore
+                    ? current
+                    : bestSoFar
         );
+
         return bestCandidate?.TargetObject;
     }
 
     public void Movement(Vector3 objective)
     {
         objective.y = transform.position.y;
+
         transform.position = Vector3.MoveTowards(
             transform.position,
             objective,
@@ -136,7 +170,10 @@ public abstract class Animal : MonoBehaviour
 
     public void ExecuteFallbackPatrol()
     {
-        var patrol = _actions.OfType<PatrolAction>().FirstOrDefault();
+        var patrol = _actions
+            .OfType<PatrolAction>()
+            .FirstOrDefault();
+
         patrol?.Execute(this);
     }
 

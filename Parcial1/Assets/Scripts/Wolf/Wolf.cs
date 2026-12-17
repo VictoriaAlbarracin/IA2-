@@ -1,6 +1,6 @@
+
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 public class Wolf : Animal
@@ -19,7 +19,7 @@ public class Wolf : Animal
     private Transform _currentWaypoint;
     private float _baseSpeed;
 
-    //eventos donde la suscripcion cambia según el estado actual
+    // Eventos donde la suscripcion cambia segun el estado actual
     public event Action<Sheep> OnPreySpotted;
     public event Action<Meat> OnMeatSpotted;
 
@@ -28,14 +28,14 @@ public class Wolf : Animal
         _baseSpeed = speed;
         _actions = new List<IUtilityAction>();
 
-        //creacion de los 5 estados
+        // Creacion de los 5 estados
         var patrolState = new WolfState<WolfTrigger>("Patrol");
         var huntState = new WolfState<WolfTrigger>("Hunt");
         var eatState = new WolfState<WolfTrigger>("Eat");
         var drinkState = new WolfState<WolfTrigger>("Drink");
         var restState = new WolfState<WolfTrigger>("Rest");
 
-        //configuracion de las transiciones
+        // Configuracion de las transiciones
         patrolState.AddTransition(WolfTrigger.SpotPrey, huntState);
         patrolState.AddTransition(WolfTrigger.SpotMeat, eatState);
         patrolState.AddTransition(WolfTrigger.NeedWater, drinkState);
@@ -55,32 +55,44 @@ public class Wolf : Animal
 
         restState.AddTransition(WolfTrigger.StartPatrol, patrolState);
 
-        //estado 1: patrullar
+        // ESTADO 1: PATROL
+
         patrolState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM]  yendo al estado PATROL");
-            //suscripcion: solo busca la oveja o la comida al patrullar
+            Debug.Log("[Wolf FSM] yendo al estado PATROL");
+
             OnPreySpotted += ReactToSpottedPrey;
             OnMeatSpotted += ReactToSpottedMeat;
         };
 
         patrolState.OnUpdate += () =>
         {
-            if (energy <= 25f) { _fsm.TriggerInput(WolfTrigger.NeedRest); return; }
-            if (thirst >= 65f) { _fsm.TriggerInput(WolfTrigger.NeedWater); return; }
+            if (energy <= 25f)
+            {
+                _fsm.TriggerInput(WolfTrigger.NeedRest);
+                return;
+            }
+
+            if (thirst >= 65f)
+            {
+                _fsm.TriggerInput(WolfTrigger.NeedWater);
+                return;
+            }
 
             if (hunger >= 30f)
             {
-                //prioridad 1: si ve una oveja en rango de visión, la caza
+                // Prioridad 1: buscar ovejas
                 Sheep prey = DetectClosestSheep();
+
                 if (prey != null)
                 {
                     OnPreySpotted?.Invoke(prey);
                     return;
                 }
 
-                //prioridad 2: si no hay ovejas cerca, busca carne en el piso
+                // Prioridad 2: buscar carne
                 Meat meat = DetectClosestMeat();
+
                 if (meat != null)
                 {
                     OnMeatSpotted?.Invoke(meat);
@@ -94,24 +106,32 @@ public class Wolf : Animal
         patrolState.OnExit += trigger =>
         {
             Debug.Log("[Wolf FSM] saliendo de estado PATROL");
+
             OnPreySpotted -= ReactToSpottedPrey;
             OnMeatSpotted -= ReactToSpottedMeat;
         };
 
-        //eestado 2: cazar la oveja
+        // ESTADO 2: HUNT
+
         huntState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM]  yendo al estado HUNT)");
+            Debug.Log("[Wolf FSM] yendo al estado HUNT");
+
             speed = _baseSpeed * huntSpeedMultiplier;
         };
 
         huntState.OnUpdate += () =>
         {
-            if (energy <= 15f) { _fsm.TriggerInput(WolfTrigger.NeedRest); return; }
+            if (energy <= 15f)
+            {
+                _fsm.TriggerInput(WolfTrigger.NeedRest);
+                return;
+            }
 
             if (_currentTarget == null || !_currentTarget.gameObject.activeInHierarchy)
             {
-                Debug.Log("[Wolf] la presa desapareció. Volviendo a patrullar.");
+                Debug.Log("[Wolf] la presa desaparecio. Volviendo a patrullar.");
+
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 return;
@@ -121,17 +141,22 @@ public class Wolf : Animal
 
             if (distance > detectionRadius * 1.4f)
             {
-                Debug.Log("[Wolf] la oveja se fue de mi rango de visión.");
+                Debug.Log("[Wolf] la oveja se fue de mi rango de vision.");
+
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
             else if (distance <= attackRange)
             {
                 Sheep sheep = _currentTarget.GetComponent<Sheep>();
-                if (sheep != null) sheep.Die();
+
+                if (sheep != null)
+                    sheep.Die();
 
                 hunger = Mathf.Clamp(hunger - 65f, 0f, 100f);
+
                 Debug.Log("[Wolf] cace una oveja ñam");
+
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -144,10 +169,12 @@ public class Wolf : Animal
         huntState.OnExit += trigger =>
         {
             Debug.Log("[Wolf] saliendo de estado HUNT");
+
             speed = _baseSpeed;
         };
 
-        //estado 3: buscar la meat
+        // ESTADO 3: EAT
+
         eatState.OnEnter += trigger =>
         {
             Debug.Log("[Wolf FSM] yendo al estado EAT");
@@ -155,10 +182,15 @@ public class Wolf : Animal
 
         eatState.OnUpdate += () =>
         {
-            if (energy <= 15f) { _fsm.TriggerInput(WolfTrigger.NeedRest); return; }
+            if (energy <= 15f)
+            {
+                _fsm.TriggerInput(WolfTrigger.NeedRest);
+                return;
+            }
 
-            //si aparece una oveja en rango mientras camina hacia la carne, cambia a cazarla
+            // Si aparece una oveja, cambia a cazarla
             Sheep nearbyPrey = DetectClosestSheep();
+
             if (nearbyPrey != null)
             {
                 _currentTarget = nearbyPrey.transform;
@@ -178,13 +210,15 @@ public class Wolf : Animal
             if (distance <= attackRange)
             {
                 Meat meat = _currentTarget.GetComponent<Meat>();
+
                 if (meat != null)
                 {
                     hunger = Mathf.Clamp(hunger - meat.nutrition, 0f, 100f);
+
                     Debug.Log("[Wolf] ya comi la carne");
                 }
 
-                //oculta la carne y la reactiva dsp de 5 segundos
+                // Oculta la carne y la reactiva despues de 5 segundos
                 if (ResourceRespawner.Instance != null)
                     ResourceRespawner.Instance.RespawnAfterDelay(_currentTarget.gameObject, 5f);
                 else
@@ -201,14 +235,17 @@ public class Wolf : Animal
 
         eatState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado EAT");
+            Debug.Log("[Wolf FSM] saliendo de estado EAT");
+
             _currentTarget = null;
         };
 
-        //estado 4: tomar aguita
+        // ESTADO 4: DRINK
+
         drinkState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM]  yendo al estado DRINK");
+            Debug.Log("[Wolf FSM] yendo al estado DRINK");
+
             _currentTarget = FindClosestWater();
         };
 
@@ -223,7 +260,9 @@ public class Wolf : Animal
             if (Vector3.Distance(transform.position, _currentTarget.position) <= 2.5f)
             {
                 thirst = 0f;
+
                 Debug.Log("[Wolf] ya tome agua");
+
                 _currentTarget = null;
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
             }
@@ -235,14 +274,17 @@ public class Wolf : Animal
 
         drinkState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado DRINK");
+            Debug.Log("[Wolf FSM] saliendo de estado DRINK");
+
             _currentTarget = null;
         };
 
-        //estado 5: descansar
+        // ESTADO 5: REST
+
         restState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM]  yendo al estado REST");
+            Debug.Log("[Wolf FSM] yendo al estado REST");
+
             _currentTarget = FindClosestRestZone();
         };
 
@@ -261,10 +303,13 @@ public class Wolf : Animal
             else
             {
                 energy += Time.deltaTime * 25f;
+
                 if (energy >= 100f)
                 {
                     energy = 100f;
+
                     Debug.Log("[Wolf] descanse");
+
                     _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 }
             }
@@ -272,26 +317,30 @@ public class Wolf : Animal
 
         restState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] Saliendo de estado REST");
+            Debug.Log("[Wolf FSM] saliendo de estado REST");
+
             _currentTarget = null;
         };
 
-        //inicializacion de la statemachine
+        // Inicializacion de la State Machine
         _fsm = new WolfStateMachine<WolfTrigger>(patrolState);
     }
 
     protected override void Update()
     {
         base.Update();
+
         _fsm?.Tick();
     }
 
     protected override void EvaluateAction() { }
 
-    //callback de los eventos
+    // CALLBACKS DE LOS EVENTOS
+
     private void ReactToSpottedPrey(Sheep prey)
     {
         Debug.Log("[Wolf Event] vi a la oveja, la quiero cazar");
+
         _currentTarget = prey.transform;
         _fsm.TriggerInput(WolfTrigger.SpotPrey);
     }
@@ -299,78 +348,72 @@ public class Wolf : Animal
     private void ReactToSpottedMeat(Meat meat)
     {
         Debug.Log("[Wolf Event] vi la carnesita");
+
         _currentTarget = meat.transform;
         _fsm.TriggerInput(WolfTrigger.SpotMeat);
     }
 
+    // MOVIMIENTO
+
     private void MoveAlongWaypoints()
     {
-        if (waypoints == null || waypoints.Length == 0) return;
+        if (waypoints == null || waypoints.Length == 0)
+            return;
 
-        if (_currentWaypoint == null || Vector3.Distance(transform.position, _currentWaypoint.position) < 1.5f)
+        if (_currentWaypoint == null ||
+            Vector3.Distance(transform.position, _currentWaypoint.position) < 1.5f)
         {
             int randomIndex = UnityEngine.Random.Range(0, waypoints.Length);
+
             _currentWaypoint = waypoints[randomIndex];
         }
 
         Movement(_currentWaypoint.position);
     }
 
+    // BUSQUEDAS MEDIANTE SPATIAL GRID
+
     private Sheep DetectClosestSheep()
     {
         GameObject sheepObj = BuscarRecurso<Sheep>(false, detectionRadius);
-        if (sheepObj != null) return sheepObj.GetComponent<Sheep>();
 
-        return FindObjectsByType<Sheep>(FindObjectsSortMode.None)
-            .Where(s => s != null && s.gameObject.activeInHierarchy && Vector3.Distance(transform.position, s.transform.position) <= detectionRadius)
-            .OrderBy(s => Vector3.Distance(transform.position, s.transform.position))
-            .FirstOrDefault();
+        return sheepObj != null ? sheepObj.GetComponent<Sheep>() : null;
     }
 
     private Meat DetectClosestMeat()
     {
         GameObject meatObj = BuscarRecurso<Meat>(false, detectionRadius);
-        if (meatObj != null) return meatObj.GetComponent<Meat>();
 
-        return FindObjectsByType<Meat>(FindObjectsSortMode.None)
-            .Where(m => m != null && m.gameObject.activeInHierarchy && Vector3.Distance(transform.position, m.transform.position) <= detectionRadius)
-            .OrderBy(m => Vector3.Distance(transform.position, m.transform.position))
-            .FirstOrDefault();
+        return meatObj != null ? meatObj.GetComponent<Meat>() : null;
     }
 
     private Transform FindClosestWater()
     {
         GameObject waterObj = BuscarRecurso<Water>(false, resourceSearchRadius);
-        if (waterObj != null) return waterObj.transform;
 
-        var fallback = FindObjectsByType<Water>(FindObjectsSortMode.None)
-            .OrderBy(w => Vector3.Distance(transform.position, w.transform.position))
-            .FirstOrDefault();
-        return fallback != null ? fallback.transform : null;
+        return waterObj != null ? waterObj.transform : null;
     }
 
     private Transform FindClosestRestZone()
     {
         GameObject restObj = BuscarRecurso<RestZone>(false, resourceSearchRadius);
-        if (restObj != null) return restObj.transform;
 
-        var fallback = FindObjectsByType<RestZone>(FindObjectsSortMode.None)
-            .OrderBy(r => Vector3.Distance(transform.position, r.transform.position))
-            .FirstOrDefault();
-        return fallback != null ? fallback.transform : null;
+        return restObj != null ? restObj.transform : null;
     }
 
-    private void OnDrawGizmos() //gizmos para visualizar el rango de vision del wolf
+    // GIZMOS
+
+    private void OnDrawGizmos()
     {
-        //rango de detección de la oveja 8amarillo)
+        // Rango de deteccion
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, detectionRadius);
 
-        //rango maximo antes de perder de vista a la oveja (naranja)
+        // Rango maximo antes de perder de vista a la presa
         Gizmos.color = new Color(1f, 0.5f, 0f, 0.5f);
         Gizmos.DrawWireSphere(transform.position, detectionRadius * 1.5f);
 
-        // rango del ataque (rojo)
+        // Rango de ataque
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
     }
