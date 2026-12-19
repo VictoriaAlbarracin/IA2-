@@ -54,8 +54,7 @@ public class HunterPlanner : MonoBehaviour
                 .Pre("HasEaten", false)
                 .Effect("SheepAvailable", false)
                 .Effect("HasRawMeat", true),
-
-            new GoapAction("CollectMeat")
+new GoapAction("CollectMeat")
                 .SetCost(Mathf.Max(1f, collectMeatCost))
                 .Pre("Hungry", true)
                 .Pre("MeatAvailable", true)
@@ -106,7 +105,6 @@ public class HunterPlanner : MonoBehaviour
                 .Effect("HasDrunk", true)
         };
     }
-
     public GoapState CreateGoalState(HunterGoal goal)
     {
         var target = new GoapState();
@@ -152,7 +150,6 @@ public class HunterPlanner : MonoBehaviour
             !current.worldState.values.TryGetValue(condition.Key, out bool value)
             || value != condition.Value);
     }
-
     public Queue<GoapAction> BuildPlan(GoapState initial, HunterGoal goal)
     {
         GoapState target = CreateGoalState(goal);
@@ -198,7 +195,6 @@ public class HunterPlanner : MonoBehaviour
             { "HasRawMeat", false }, { "HasCookedMeat", false },
             { "HasEaten", false }, { "HasDrunk", false }, { "IsSick", false }
         };
-
         // Se desactivan las amenazas para aislar las pruebas de alimentacion.
         initial.worldState.values["WolfDetected"] = false;
         Debug.Log("TEST 1: Carne cocinada");
