@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -7,120 +6,130 @@ using IA2;
 [RequireComponent(typeof(HunterPlanner))]
 public class Hunter : Animal
 {
-    public enum HunterTrigger
-    {
-        Move,
-        Perform,
-        Completed,
-        Failed
-    }
+    public enum HunterTrigger { Move, Perform, Completed, Failed }
 
-    [Header("Hunter Settings")]
+    [Header("Detection and execution")]
     [SerializeField] private float _detectionRadius = 15f;
-    [SerializeField] private float _resourceSearchRadius = 50f;
-    [SerializeField] private float _interactionRange = 1.5f;
+    [SerializeField] private float _resourceSearchRadius = 100f;
+    [SerializeField] private float _interactionRange = 2f;
+    [Min(0.1f)]
     [SerializeField] private float _planningInterval = 0.5f;
-    [SerializeField] private float _actionTimeout = 12f;
+    [Min(1f)]
+    [SerializeField] private float _actionTimeout = 20f;
 
-    [Header("Needs Thresholds")]
+    [Header("Needs")]
     [SerializeField] private float _hungerThreshold = 30f;
-    [SerializeField] private float _thirstThreshold = 65f;
+    [SerializeField] private float _thirstThreshold = 40f;
+    [SerializeField] private float _emergencyHungerThreshold = 85f;
+    [SerializeField] private float _cookedNutrition = 65f;
+    [SerializeField] private float _rawNutrition = 45f;
+    [SerializeField] private float _sheepMeatNutrition = 45f;
+    [Min(0f)]
+    [SerializeField] private float _cookingDuration = 2f;
+    [Min(0f)]
+    [SerializeField] private float _sickEnergyLoss = 3f;
 
-    private HunterPlanner _planner;
-
-    private EventFSM<HunterTrigger> _fsm;
-
-    private Queue<GoapAction> _plan = new Queue<GoapAction>();
-
-    private GoapAction _currentGoapAction;
-
-    private GameObject _currentTarget;
-
-    private GameObject _wolfTarget;
-    private GameObject _meatTarget;
-    private GameObject _sheepTarget;
-    private GameObject _waterTarget;
+    [Header("Inventory and health")]
+    [SerializeField] private bool _hasWeapon;
+    [SerializeField] private bool _hasRawMeat;
+    [SerializeField] private bool _hasCookedMeat;
+    [SerializeField] private bool _isSick;
+    [SerializeField] private GameObject _equippedWeaponVisual;
+    [SerializeField] private GameObject _sickVisual;
 
     [Header("GOAP Debug")]
     [SerializeField] private string _currentGoalName;
     [SerializeField] private string _currentActionName;
 
+    private HunterPlanner _planner;
+    private EventFSM<HunterTrigger> _fsm;
+    private Queue<GoapAction> _plan = new Queue<GoapAction>();
+    private HunterGoal _currentGoal;
+    private GoapAction _currentGoapAction;
+
+    private GameObject _currentTarget;
+    private GameObject _wolfTarget;
+    private GameObject _sheepTarget;
+    private GameObject _meatTarget;
+    private GameObject _waterTarget;
+    private GameObject _weaponTarget;
+    private GameObject _campfireTarget;
+    private GameObject _medicineTarget;
+
+    // Flags de cumplimiento del plan actual; inventario y salud persisten entre planes.
+    private bool _hasEaten;
+    private bool _hasDrunk;
     private float _nextPlanningTime;
     private float _actionStartTime;
+    private float _performStartTime;
 
     private PatrolAction _patrolAction;
     private RestAction _restAction;
 
     private Dictionary<string, Func<GameObject>> _actionTargets;
-
     private Dictionary<string, Action<GameObject>> _performActions;
 
-    // CALLBACKS
     public event Action OnActionCompleted;
     public event Action<string> OnActionFailed;
 
     protected override void InitBrain()
     {
         _planner = GetComponent<HunterPlanner>();
+        _currentGoalName = string.Empty;
+        _currentActionName = string.Empty;
 
         _patrolAction = new PatrolAction();
         _restAction = new RestAction();
-
-        _actions = new List<IUtilityAction>()
-        {
-            _patrolAction,
-            _restAction
-        };
+        _actions = new List<IUtilityAction> { _patrolAction, _restAction };
 
         ConfigureActions();
         ConfigureFSM();
 
         OnActionCompleted += CompleteAction;
         OnActionFailed += FailAction;
-    }
 
-    // CONFIGURACION DE ACCIONES
+        SetVisual(_equippedWeaponVisual, _hasWeapon);
+        SetVisual(_sickVisual, _isSick);
+    }
 
     private void ConfigureActions()
     {
-        // Relacion entre cada accion y su objetivo
-        _actionTargets = new Dictionary<string, Func<GameObject>>()
+        // Las acciones con objetivo fisico necesitan desplazamiento.
+        // Comer utiliza el inventario y no necesita target.
+        _actionTargets = new Dictionary<string, Func<GameObject>>
         {
-            { "ApproachWolf", () => _wolfTarget },
+            { "PickUpWeapon", () => _weaponTarget },
             { "AttackWolf", () => _wolfTarget },
-
-            { "ApproachMeat", () => _meatTarget },
-            { "EatMeat", () => _meatTarget },
-
-            { "ApproachSheep", () => _sheepTarget },
             { "HuntSheep", () => _sheepTarget },
-
-            { "ApproachWater", () => _waterTarget },
+            { "CollectMeat", () => _meatTarget },
+            { "CookMeat", () => _campfireTarget },
+            { "TakeMedicine", () => _medicineTarget },
             { "DrinkWater", () => _waterTarget }
         };
 
-        // Acciones de interaccion
-        _performActions = new Dictionary<string, Action<GameObject>>()
+        _performActions = new Dictionary<string, Action<GameObject>>
         {
+            { "PickUpWeapon", PickUpWeapon },
             { "AttackWolf", AttackWolf },
-            { "EatMeat", EatMeat },
             { "HuntSheep", HuntSheep },
+            { "CollectMeat", CollectMeat },
+            { "CookMeat", CookMeat },
+            { "EatRawMeat", EatRawMeat },
+            { "EatCookedMeat", EatCookedMeat },
+            { "TakeMedicine", TakeMedicine },
             { "DrinkWater", DrinkWater }
         };
     }
 
-    // FSM ORIENTADA A EVENTOS
-
     private void ConfigureFSM()
     {
         var idle = new State<HunterTrigger>("Idle");
-        var move = new State<HunterTrigger>("MoveToTarget");
-        var perform = new State<HunterTrigger>("PerformAction");
+        var move = new State<HunterTrigger>("Move");
+        var perform = new State<HunterTrigger>("Perform");
 
         idle.OnUpdate += IdleUpdate;
-
         move.OnUpdate += MoveUpdate;
-
+        perform.OnEnter += trigger => _performStartTime = Time.time;
         perform.OnUpdate += PerformUpdate;
 
         StateConfigurer.Create(idle)
@@ -129,7 +138,7 @@ public class Hunter : Animal
             .Done();
 
         StateConfigurer.Create(move)
-            .SetTransition(HunterTrigger.Completed, idle)
+            .SetTransition(HunterTrigger.Perform, perform)
             .SetTransition(HunterTrigger.Failed, idle)
             .Done();
 
@@ -141,172 +150,186 @@ public class Hunter : Animal
         _fsm = new EventFSM<HunterTrigger>(idle);
     }
 
-    // UPDATE DE LA IA
-
     protected override void EvaluateAction()
     {
+        if (_isSick)
+            energy = Mathf.Max(0f, energy - _sickEnergyLoss * Time.deltaTime);
+
+        // Si el plan de alimentacion segura demora demasiado, permite
+        // cambiar al objetivo de emergencia antes de completar el plan.
+        if (hunger >= _emergencyHungerThreshold
+            && !string.IsNullOrEmpty(_currentGoalName)
+            && !_hasEaten
+            && _currentGoal == HunterGoal.SatisfyHunger)
+        {
+            OnActionFailed?.Invoke("Hambre critica: se requiere un nuevo plan");
+            return;
+        }
+
         _fsm?.Update();
     }
 
-    // ESTADO IDLE
-
     private void IdleUpdate()
     {
-        // Si quedan acciones, ejecutar la siguiente
         if (_plan.Count > 0)
         {
             StartNextAction();
             return;
         }
 
-        // Buscar un nuevo plan cada cierto tiempo
         if (Time.time >= _nextPlanningTime)
         {
             _nextPlanningTime = Time.time + _planningInterval;
 
             if (TryCreatePlan())
+            {
+                StartNextAction();
                 return;
+            }
         }
 
-        // Comportamiento cuando no hay un goal pendiente
+        // Se conserva el descanso anterior, fuera del GOAP por ahora.
         if (energy <= 30f)
-        {
             _restAction.Execute(this);
-        }
         else
-        {
             _patrolAction.Execute(this);
-        }
     }
-
-    // PERCEPCION DEL ECOSISTEMA
 
     private void ObserveWorld()
     {
-        _wolfTarget = BuscarRecurso<Wolf>(
-            false, _detectionRadius);
-
-        _meatTarget = BuscarRecurso<Meat>(
-            false, _resourceSearchRadius);
-
-        _sheepTarget = BuscarRecurso<Sheep>(
-            false, _resourceSearchRadius);
-
-        _waterTarget = BuscarRecurso<Water>(
-            false, _resourceSearchRadius);
+        _wolfTarget = BuscarRecurso<Wolf>(false, _detectionRadius);
+        _sheepTarget = BuscarRecurso<Sheep>(false, _resourceSearchRadius);
+        _meatTarget = BuscarRecurso<Meat>(false, _resourceSearchRadius);
+        _waterTarget = BuscarRecurso<Water>(false, _resourceSearchRadius);
+        _weaponTarget = BuscarRecurso<HunterWeapon>(false, _resourceSearchRadius);
+        _campfireTarget = BuscarRecurso<HunterCampfire>(false, _resourceSearchRadius);
+        _medicineTarget = BuscarRecurso<HunterMedicine>(false, _resourceSearchRadius);
     }
 
-    // SELECCION DE GOAL Y PLANIFICACION
+    private GoapState CaptureWorldState()
+    {
+        var state = new GoapState();
+
+        state.worldState.values = new Dictionary<string, bool>
+        {
+            { "HasWeapon", _hasWeapon },
+            { "WeaponAvailable", IsValidTarget(_weaponTarget) },
+            { "WolfDetected", IsValidTarget(_wolfTarget) },
+            { "SheepAvailable", IsValidTarget(_sheepTarget) },
+            { "MeatAvailable", IsValidTarget(_meatTarget) },
+            { "CampfireAvailable", IsValidTarget(_campfireTarget) },
+            { "MedicineAvailable", IsValidTarget(_medicineTarget) },
+            { "WaterAvailable", IsValidTarget(_waterTarget) },
+            { "Hungry", hunger >= _hungerThreshold },
+            { "Thirsty", thirst >= _thirstThreshold },
+            { "HasRawMeat", _hasRawMeat },
+            { "HasCookedMeat", _hasCookedMeat },
+            { "HasEaten", _hasEaten },
+            { "HasDrunk", _hasDrunk },
+            { "IsSick", _isSick }
+        };
+
+        return state;
+    }
+
+    // El orden de prioridad selecciona el goal; A* elige las acciones para cumplirlo.
+    private IEnumerable<HunterGoal> SelectGoals()
+    {
+        bool canAcquireWeapon = _hasWeapon || IsValidTarget(_weaponTarget);
+        bool foodAvailable = _hasRawMeat || _hasCookedMeat
+            || IsValidTarget(_meatTarget)
+            || (canAcquireWeapon && IsValidTarget(_sheepTarget));
+
+        bool thirsty = thirst >= _thirstThreshold && IsValidTarget(_waterTarget);
+        bool criticalHunger = hunger >= _emergencyHungerThreshold && foodAvailable;
+        bool hungry = hunger >= _hungerThreshold && foodAvailable;
+
+        if (thirsty && thirst >= 85f)
+            yield return HunterGoal.SatisfyThirst;
+
+        if (criticalHunger)
+            yield return HunterGoal.EmergencyHunger;
+
+        if (thirsty && thirst < 85f)
+            yield return HunterGoal.SatisfyThirst;
+
+        if (hungry && !criticalHunger && hunger >= 70f)
+            yield return HunterGoal.SatisfyHunger;
+
+        if (_isSick && IsValidTarget(_medicineTarget))
+            yield return HunterGoal.RecoverHealth;
+
+        if (IsValidTarget(_wolfTarget) && canAcquireWeapon)
+            yield return HunterGoal.ProtectTerritory;
+
+        if (hungry && !criticalHunger && hunger < 70f)
+            yield return HunterGoal.SatisfyHunger;
+    }
 
     private bool TryCreatePlan()
     {
         ObserveWorld();
+        _hasEaten = false;
+        _hasDrunk = false;
 
-        bool hungry = hunger >= _hungerThreshold;
-        bool thirsty = thirst >= _thirstThreshold;
+        GoapState initial = CaptureWorldState();
 
-        bool foodAvailable =
-            IsValidTarget(_meatTarget) ||
-            IsValidTarget(_sheepTarget);
-
-        HunterGoal goal;
-
-        // Prioridad: necesidades urgentes
-        if (thirsty && IsValidTarget(_waterTarget))
+        // Si no existe plan para un goal, permite intentar el siguiente.
+        foreach (HunterGoal goal in SelectGoals())
         {
-            goal = HunterGoal.SatisfyThirst;
-        }
-        else if (hunger >= 70f && foodAvailable)
-        {
-            goal = HunterGoal.SatisfyHunger;
-        }
+            Queue<GoapAction> candidate = _planner.BuildPlan(initial, goal);
 
-        // Proteger el territorio
-        else if (IsValidTarget(_wolfTarget))
-        {
-            goal = HunterGoal.ProtectTerritory;
+            if (candidate == null || candidate.Count == 0)
+                continue;
+
+            _plan = candidate;
+            _currentGoal = goal;
+            _currentGoalName = goal.ToString();
+            return true;
         }
 
-        // Alimentarse
-        else if (hungry && foodAvailable)
-        {
-            goal = HunterGoal.SatisfyHunger;
-        }
-        else
-        {
-            return false;
-        }
-
-        GoapState initial = _planner.CreateInitialState(
-            wolfDetected: IsValidTarget(_wolfTarget),
-            meatAvailable: IsValidTarget(_meatTarget),
-            sheepAvailable: IsValidTarget(_sheepTarget),
-            waterAvailable: IsValidTarget(_waterTarget),
-            hungry: hungry,
-            thirsty: thirsty
-        );
-
-        var newPlan = _planner.BuildPlan(initial, goal);
-
-        if (newPlan == null || newPlan.Count == 0)
-            return false;
-
-        _plan = newPlan;
-        _currentGoalName = goal.ToString();
-
-        return true;
+        return false;
     }
-
-    // OBTENER LA SIGUIENTE ACCION DE LA COLA
 
     private void StartNextAction()
     {
-        if (_plan.Count == 0)
-            return;
-
         _currentGoapAction = _plan.Dequeue();
-
         _currentActionName = _currentGoapAction.Name;
-
         _actionStartTime = Time.time;
 
-        if (!_actionTargets.TryGetValue(
-            _currentGoapAction.Name, out var getTarget))
+        GoapState current = CaptureWorldState();
+        if (!_performActions.ContainsKey(_currentActionName)
+            || !HunterPlanner.Matches(current, _currentGoapAction.preconditions)
+            || !_currentGoapAction.Preconditions(current))
         {
-            OnActionFailed?.Invoke("Accion desconocida");
+            OnActionFailed?.Invoke("Precondiciones invalidas: " + _currentActionName);
             return;
         }
 
-        _currentTarget = getTarget();
+        bool needsTarget = _actionTargets.TryGetValue(_currentActionName, out var getTarget);
+        _currentTarget = needsTarget ? getTarget() : null;
 
-        if (!IsValidTarget(_currentTarget))
+        if (needsTarget && !IsValidTarget(_currentTarget))
         {
-            OnActionFailed?.Invoke("Objetivo no disponible");
+            OnActionFailed?.Invoke("Objetivo no disponible: " + _currentActionName);
             return;
         }
 
-        Debug.Log("[Hunter] Ejecutando: " +
-            _currentGoapAction.Name +
-            " | Costo: " + _currentGoapAction.Cost);
+        Debug.Log("[Hunter GOAP] Action: " + _currentActionName
+            + " | Costo: " + _currentGoapAction.Cost
+            + " | Target: " + (needsTarget ? _currentTarget.name : "Inventario"), this);
 
-        // Determinar si debe moverse o interactuar
-        if (_performActions.ContainsKey(_currentGoapAction.Name))
-        {
-            _fsm.Feed(HunterTrigger.Perform);
-        }
-        else
-        {
+        if (needsTarget && DistanceToTarget() > _interactionRange)
             _fsm.Feed(HunterTrigger.Move);
-        }
+        else
+            _fsm.Feed(HunterTrigger.Perform);
     }
-
-    // ESTADO MOVE TO TARGET
 
     private void MoveUpdate()
     {
         if (!IsValidTarget(_currentTarget))
         {
-            OnActionFailed?.Invoke("El objetivo desaparecio");
+            OnActionFailed?.Invoke("El objetivo desaparecio durante el movimiento");
             return;
         }
 
@@ -318,178 +341,189 @@ public class Hunter : Animal
 
         if (DistanceToTarget() <= _interactionRange)
         {
-            OnActionCompleted?.Invoke();
+            _fsm.Feed(HunterTrigger.Perform);
+            return;
         }
-        else
-        {
-            Movement(_currentTarget.transform.position);
-        }
-    }
 
-    // ESTADO PERFORM ACTION
+        Movement(_currentTarget.transform.position);
+    }
 
     private void PerformUpdate()
     {
-        if (!IsValidTarget(_currentTarget))
+        if (_currentGoapAction == null)
         {
-            OnActionFailed?.Invoke("Objetivo no disponible");
+            OnActionFailed?.Invoke("No hay accion actual");
             return;
         }
 
-        if (DistanceToTarget() > _interactionRange)
+        bool needsTarget = _actionTargets.ContainsKey(_currentActionName);
+
+        if (needsTarget && (!IsValidTarget(_currentTarget)
+            || DistanceToTarget() > _interactionRange))
         {
-            OnActionFailed?.Invoke("Objetivo fuera de rango");
+            OnActionFailed?.Invoke("Objetivo perdido durante la accion");
             return;
         }
 
-        if (_performActions.TryGetValue(
-            _currentGoapAction.Name, out var action))
+        if (Time.time - _performStartTime >= _actionTimeout)
         {
-            action.Invoke(_currentTarget);
+            OnActionFailed?.Invoke("Tiempo de ejecucion agotado");
+            return;
+        }
 
-            OnActionCompleted?.Invoke();
-        }
-        else
+        // Mientras cocina no se mueve ni consume la carne hasta completar la accion.
+        if (_currentActionName == "CookMeat"
+            && Time.time - _performStartTime < _cookingDuration)
+            return;
+
+        GoapState current = CaptureWorldState();
+        if (!HunterPlanner.Matches(current, _currentGoapAction.preconditions)
+            || !_currentGoapAction.Preconditions(current))
         {
-            OnActionFailed?.Invoke("Accion no implementada");
+            OnActionFailed?.Invoke("Las precondiciones cambiaron");
+            return;
         }
+
+        _performActions[_currentActionName](_currentTarget);
+        OnActionCompleted?.Invoke();
     }
 
-    // INTERACCIONES REALES
+    private void PickUpWeapon(GameObject target)
+    {
+        _hasWeapon = true;
+        target.SetActive(false);
+        SetVisual(_equippedWeaponVisual, true);
+    }
 
     private void AttackWolf(GameObject target)
     {
-        Wolf wolf = target.GetComponent<Wolf>();
-
-        if (wolf != null)
-            wolf.Die();
-
-        Debug.Log("[Hunter] Lobo eliminado");
-    }
-
-    private void EatMeat(GameObject target)
-    {
-        Meat meat = target.GetComponent<Meat>();
-
-        hunger = Mathf.Max(0f, hunger - meat.nutrition);
-
-        if (ResourceRespawner.Instance != null)
-        {
-            ResourceRespawner.Instance.RespawnAfterDelay(
-                target, 5f);
-        }
-        else
-        {
-            target.SetActive(false);
-        }
-
-        Debug.Log("[Hunter] Comi carne");
+        target.GetComponent<Wolf>().Die();
     }
 
     private void HuntSheep(GameObject target)
     {
-        Sheep sheep = target.GetComponent<Sheep>();
+        target.GetComponent<Sheep>().Die();
+        _rawNutrition = _sheepMeatNutrition;
+        _hasRawMeat = true;
+    }
 
-        if (sheep != null)
-            sheep.Die();
+    private void CollectMeat(GameObject target)
+    {
+        _rawNutrition = Mathf.Max(0f, target.GetComponent<Meat>().nutrition);
+        _hasRawMeat = true;
+        ConsumeResource(target, 5f);
+    }
 
-        hunger = Mathf.Max(0f, hunger - 65f);
+    private void CookMeat(GameObject target)
+    {
+        _hasRawMeat = false;
+        _hasCookedMeat = true;
+    }
 
-        Debug.Log("[Hunter] Cace una oveja");
+    private void EatRawMeat(GameObject target)
+    {
+        _hasRawMeat = false;
+        hunger = Mathf.Max(0f, hunger - _rawNutrition);
+        _hasEaten = true;
+        SetSick(true);
+    }
+
+    private void EatCookedMeat(GameObject target)
+    {
+        _hasCookedMeat = false;
+        hunger = Mathf.Max(0f, hunger - _cookedNutrition);
+        _hasEaten = true;
+    }
+
+    private void TakeMedicine(GameObject target)
+    {
+        float delay = target.GetComponent<HunterMedicine>().respawnDelay;
+        SetSick(false);
+        ConsumeResource(target, delay);
     }
 
     private void DrinkWater(GameObject target)
     {
         Water water = target.GetComponent<Water>();
-
-        thirst = Mathf.Max(
-            0f, thirst - water.hydrationAmount);
-
-        Debug.Log("[Hunter] Tome agua");
+        thirst = Mathf.Max(0f, thirst - water.hydrationAmount);
+        _hasDrunk = true;
     }
 
-    // CALLBACK DE ACCION COMPLETADA
+    private void SetSick(bool value)
+    {
+        _isSick = value;
+        SetVisual(_sickVisual, value);
+        Debug.Log(value ? "[Hunter] Enfermo" : "[Hunter] Curado", this);
+    }
+
+    private static void ConsumeResource(GameObject target, float delay)
+    {
+        if (ResourceRespawner.Instance != null)
+            ResourceRespawner.Instance.RespawnAfterDelay(target, delay);
+        else
+            target.SetActive(false);
+    }
 
     private void CompleteAction()
     {
-        Debug.Log("[Hunter] Accion completada: " +
-            _currentActionName);
+        Debug.Log("[Hunter GOAP] Completed: " + _currentActionName, this);
 
         _currentGoapAction = null;
         _currentTarget = null;
-
-        _currentActionName = "";
+        _currentActionName = string.Empty;
 
         if (_plan.Count == 0)
         {
-            Debug.Log("[Hunter] Goal completado: " +
-                _currentGoalName);
-
-            _currentGoalName = "";
-
+            Debug.Log("[Hunter GOAP] Goal completed: " + _currentGoalName, this);
+            _currentGoalName = string.Empty;
             _nextPlanningTime = Time.time + _planningInterval;
         }
 
         _fsm.Feed(HunterTrigger.Completed);
     }
 
-    // CALLBACK DE ACCION FALLIDA / REPLANIFICACION
-
     private void FailAction(string reason)
     {
-        Debug.LogWarning("[Hunter] Plan invalidado: " + reason);
+        Debug.LogWarning("[Hunter GOAP] Action failed: " + reason
+            + " | Replanificando", this);
 
         _plan.Clear();
-
         _currentGoapAction = null;
         _currentTarget = null;
-
-        _currentActionName = "";
-        _currentGoalName = "";
-
-        // Permite generar un nuevo plan inmediatamente
+        _currentActionName = string.Empty;
+        _currentGoalName = string.Empty;
         _nextPlanningTime = Time.time;
 
+        // Si falla desde Idle no hay transicion: ya se encuentra en Idle.
         _fsm.Feed(HunterTrigger.Failed);
     }
 
-    // METODOS AUXILIARES
-
-    private bool IsValidTarget(GameObject target)
+    private static bool IsValidTarget(GameObject target)
     {
-        return target != null &&
-               target.activeInHierarchy;
+        return target != null && target.activeInHierarchy;
     }
 
     private float DistanceToTarget()
     {
-        Vector3 difference =
-            _currentTarget.transform.position - transform.position;
+        Vector3 delta = _currentTarget.transform.position - transform.position;
+        delta.y = 0f;
+        return delta.magnitude;
+    }
 
-        difference.y = 0f;
-
-        return difference.magnitude;
+    private static void SetVisual(GameObject visual, bool visible)
+    {
+        if (visual != null)
+            visual.SetActive(visible);
     }
 
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;
+        Gizmos.DrawWireSphere(transform.position, _detectionRadius);
+        Gizmos.color = Color.green;
+        Gizmos.DrawWireSphere(transform.position, _interactionRange);
 
-        Gizmos.DrawWireSphere(
-            transform.position, _detectionRadius);
-
-        Gizmos.color = Color.red;
-
-        Gizmos.DrawWireSphere(
-            transform.position, _interactionRange);
-
-        if (IsValidTarget(_currentTarget))
-        {
-            Gizmos.color = Color.cyan;
-
-            Gizmos.DrawLine(
-                transform.position,
-                _currentTarget.transform.position);
-        }
+        if (_currentTarget != null)
+            Gizmos.DrawLine(transform.position, _currentTarget.transform.position);
     }
 }

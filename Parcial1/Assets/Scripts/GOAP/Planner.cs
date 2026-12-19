@@ -1,228 +1,224 @@
-﻿using UnityEngine;
-using System.Collections;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
-using System;
+using UnityEngine;
 
-public class Planner : MonoBehaviour 
+public enum HunterGoal
 {
-	private readonly List<Tuple<Vector3, Vector3>> _debugRayList = new List<Tuple<Vector3, Vector3>>();
+    ProtectTerritory,
+    SatisfyHunger,
+    EmergencyHunger,
+    RecoverHealth,
+    SatisfyThirst
+}
 
-	private void Start ()
+public class HunterPlanner : MonoBehaviour
+{
+    [Header("Hunt")]
+    [Min(1f)] public float pickUpWeaponCost = 2f;
+    [Min(1f)] public float attackWolfCost = 5f;
+    [Min(1f)] public float huntSheepCost = 7f;
+
+    [Header("Food")]
+    [Min(1f)] public float collectMeatCost = 1f;
+    [Min(1f)] public float eatRawMeatCost = 1f;
+    [Min(1f)] public float cookMeatCost = 2f;
+    [Min(1f)] public float eatCookedMeatCost = 1f;
+
+    [Header("Health and water")]
+    [Min(1f)] public float takeMedicineCost = 100f;
+    [Min(1f)] public float drinkWaterCost = 3f;
+
+    public List<GoapAction> CreatePossibleActionsList()
     {
-		StartCoroutine(Plan());
-	}
-	
-    private void Check(Dictionary<string, bool> state, ItemType type) {
-
-		var items = Navigation.instance.AllItems();
-		var inventories = Navigation.instance.AllInventories();
-		var floorItems = items.Except(inventories);//devuelve una coleccion como la primera pero removiendo los que estan en la segunda
-		var item = floorItems.FirstOrDefault(x => x.type == type);
-		var here = transform.position;
-		state["accessible" + type.ToString()] = item != null && Navigation.instance.Reachable(here, item.transform.position, _debugRayList);
-
-		var inv = inventories.Any(x => x.type == type);
-		state["otherHas" + type.ToString()] = inv;
-
-		state["dead" + type.ToString()] = false;
-	}
-
-    private IEnumerator Plan() {
-		yield return new WaitForSeconds(0.2f);
-
-		var observedState = new Dictionary<string, bool>();
-		
-		var nav = Navigation.instance;//Consigo los items
-		var floorItems = nav.AllItems();
-		var inventory = nav.AllInventories();
-		var everything = nav.AllItems().Union(nav.AllInventories());// .Union() une 2 colecciones sin agregar duplicados(eso incluye duplicados en la misma coleccion)
-
-        //Chequeo los booleanos para cada Item, generando mi modelo de mundo (mi diccionario de bools) en ObservedState
-		Check(observedState, ItemType.Key);
-		Check(observedState, ItemType.Entity);
-		Check(observedState, ItemType.Mace);
-		Check(observedState, ItemType.PastaFrola);
-		Check(observedState, ItemType.Door);
-		
-        var actions = CreatePossibleActionsList();
-
-
-        GoapState initial = new GoapState();
-        initial.worldState = new WorldState()
+        return new List<GoapAction>
         {
-            playerHP = 88,
-            values = new Dictionary<string, bool>()
-        };
+            new GoapAction("PickUpWeapon")
+                .SetCost(Mathf.Max(1f, pickUpWeaponCost))
+                .Pre("WeaponAvailable", true)
+                .Pre("HasWeapon", false)
+                .Effect("HasWeapon", true)
+                .Effect("WeaponAvailable", false),
 
-        initial.worldState.values = observedState; //le asigno los valores actuales, conseguidos antes
-		initial.worldState.values["doorOpen"] = false; //agrego el bool "doorOpen"
+            new GoapAction("AttackWolf")
+                .SetCost(Mathf.Max(1f, attackWolfCost))
+                .Pre("HasWeapon", true)
+                .Pre("WolfDetected", true)
+                .Effect("WolfDetected", false),
 
-        foreach (var item in initial.worldState.values)
-        {
-            Debug.Log(item.Key + " ---> " + item.Value);
-        }
+            new GoapAction("HuntSheep")
+                .SetCost(Mathf.Max(1f, huntSheepCost))
+                .Pre("Hungry", true)
+                .Pre("HasWeapon", true)
+                .Pre("SheepAvailable", true)
+                .Pre("HasRawMeat", false)
+                .Pre("HasEaten", false)
+                .Effect("SheepAvailable", false)
+                .Effect("HasRawMeat", true),
 
-        GoapState goal = new GoapState();
-        //goal.values["has" + ItemType.Key.ToString()] = true;
-        goal.worldState.values["has" + ItemType.PastaFrola.ToString()] = true;
-        //goal.values["has"+ ItemType.Mace.ToString()] = true;
-        //goal.values["dead" + ItemType.Entity.ToString()] = true;}
+            new GoapAction("CollectMeat")
+                .SetCost(Mathf.Max(1f, collectMeatCost))
+                .Pre("Hungry", true)
+                .Pre("MeatAvailable", true)
+                .Pre("HasRawMeat", false)
+                .Pre("HasEaten", false)
+                .Effect("HasRawMeat", true)
+                .Effect("MeatAvailable", false),
 
+            new GoapAction("CookMeat")
+                .SetCost(Mathf.Max(1f, cookMeatCost))
+                .Pre("Hungry", true)
+                .Pre("HasEaten", false)
+                .Pre("HasRawMeat", true)
+                .Pre("HasCookedMeat", false)
+                .Pre("CampfireAvailable", true)
+                .Effect("HasRawMeat", false)
+                .Effect("HasCookedMeat", true),
 
-        Func<GoapState, float> heuristc = (curr) =>
-        {
-            int count = 0;
-            string key = "has" + ItemType.PastaFrola.ToString();
-            if (!curr.worldState.values.ContainsKey(key) || !curr.worldState.values[key])
-                count++;
-            if (curr.worldState.playerHP <= 45)
-                count++;
-            return count;
-        };
+            new GoapAction("EatRawMeat")
+                .SetCost(Mathf.Max(1f, eatRawMeatCost))
+                .Pre("Hungry", true)
+                .Pre("HasEaten", false)
+                .Pre("HasRawMeat", true)
+                .Effect("HasRawMeat", false)
+                .Effect("HasEaten", true)
+                .Effect("IsSick", true),
 
-        Func<GoapState, bool> objectice = (curr) =>
-         {
-             string key = "has" + ItemType.PastaFrola.ToString();
-             return curr.worldState.values.ContainsKey(key) && curr.worldState.values["has" + ItemType.PastaFrola.ToString()]
-                    && curr.worldState.playerHP > 45;
-         };
+            new GoapAction("EatCookedMeat")
+                .SetCost(Mathf.Max(1f, eatCookedMeatCost))
+                .Pre("Hungry", true)
+                .Pre("HasEaten", false)
+                .Pre("HasCookedMeat", true)
+                .Effect("HasCookedMeat", false)
+                .Effect("HasEaten", true),
 
+            new GoapAction("TakeMedicine")
+                .SetCost(Mathf.Max(1f, takeMedicineCost))
+                .Pre("IsSick", true)
+                .Pre("MedicineAvailable", true)
+                .Effect("IsSick", false)
+                .Effect("MedicineAvailable", false),
 
-
-
-        var actDict = new Dictionary<string, ActionEntity>() {
-			  { "Kill"	, ActionEntity.Kill }
-			, { "Pickup", ActionEntity.PickUp }
-			, { "Open"	, ActionEntity.Open }
-		};
-
-		var plan = Goap.Execute(initial,null, objectice, heuristc, actions);
-
-		if(plan == null)
-			Debug.Log("Couldn't plan");
-		else {
-			GetComponent<Guy>().ExecutePlan(
-				plan
-				.Select(a => 
-                {
-                    Item i2 = everything.FirstOrDefault(i => i.type == a.item);
-                    if (actDict.ContainsKey(a.Name) && i2 != null)
-                    {
-                        return Tuple.Create(actDict[a.Name], i2);
-                    }
-                    else
-                    {
-                        return null;
-                    }
-				}).Where(a => a != null)
-				.ToList()
-			);
-		}
-	}
-
-    private List<GoapAction> CreatePossibleActionsList()
-    {
-        return new List<GoapAction>()
-        {
-              new GoapAction("Kill")
-                .SetCost(1f)
-                .SetItem(ItemType.Entity)
-                .Pre((gS)=>
-                {
-                    //Esto es un ejemplo exajerado, podriamos tener una convinacion, y en las precondiciones tener un diccionbario, como antes y aca chequear
-                    return gS.worldState.values.ContainsKey("dead"+ ItemType.Entity.ToString()) &&
-                           gS.worldState.values.ContainsKey("accessible"+ ItemType.Entity.ToString()) &&
-                           gS.worldState.values.ContainsKey("has"+ ItemType.Mace.ToString()) &&
-                           !gS.worldState.values["dead"+ ItemType.Entity.ToString()] &&
-                           gS.worldState.values["accessible"+ ItemType.Entity.ToString()] &&
-                           gS.worldState.values["has"+ ItemType.Mace.ToString()] &&
-
-                           gS.worldState.playerHP > 50;
-                })
-                //Ejemplo de setteo de Effect
-                .Effect((gS) =>
-                    {
-                        gS.worldState.values["dead"+ ItemType.Entity.ToString()] = true;
-                        gS.worldState.values["accessible"+ ItemType.Key.ToString()] = true;
-                        return gS;
-                    }
-                )
-
-            , new GoapAction("Loot")
-                .SetCost(1f)
-                .SetItem(ItemType.Key)
-                .Pre("otherHas"+ ItemType.Key.ToString(), true)
-                .Pre("dead"+ ItemType.Entity.ToString(), true)
-
-                .Effect("accessible"+ ItemType.Key.ToString(), true)
-                .Effect("otherHas"+ ItemType.Key.ToString(), false)
-
-            , new GoapAction("Pickup")
-                .SetCost(2f)
-                .SetItem(ItemType.Mace)
-                .Pre("dead"+ ItemType.Mace.ToString(), false)
-                .Pre("otherHas"+ ItemType.Mace.ToString(), false)
-                .Pre("accessible"+ ItemType.Mace.ToString(), true)
-
-                .Effect("accessible"+ ItemType.Mace.ToString(), false)
-                .Effect("has"+ ItemType.Mace.ToString(), true)
-
-            , new GoapAction("Pickup")
-                .SetCost(2f)
-                .SetItem(ItemType.Key)
-//                .Pre("deadKey", false)
-//                .Pre("otherHasKey", false)
-                .Pre("accessible"+ ItemType.Key.ToString(), true)
-
-                .Effect("accessible"+ ItemType.Key.ToString(), false)
-                .Effect("has"+ ItemType.Key.ToString(), true)
-
-            , new GoapAction("Pickup")
-                .SetCost(5f)					//La frola es prioritaria!
-                .SetItem(ItemType.PastaFrola)
-				.Pre("dead"+ ItemType.PastaFrola.ToString(), false)
-                .Pre("otherHas"+ ItemType.PastaFrola.ToString(), false)
-                .Pre("accessible"+ ItemType.PastaFrola.ToString(), true)
-                //.Pre("hasKey",true)
-
-                .Effect("accessible"+ ItemType.PastaFrola.ToString(), false)
-                .Effect("has"+ ItemType.PastaFrola.ToString(), true)
-
-            , new GoapAction("Open")
-                .SetCost(3f)
-                .SetItem(ItemType.Door)
-                .Pre("dead"+ ItemType.Door.ToString(), false)
-                .Pre("has"+ ItemType.Key.ToString(), true)
-
-                .Effect("has"+ ItemType.Key.ToString(), false)
-                .Effect("doorOpen", true)
-                .Effect("dead"+ ItemType.Key.ToString(), true)
-                .Effect("accessible"+ ItemType.PastaFrola.ToString(), true)
-
-                , new GoapAction("Kill")
-                .SetCost(20f)
-                .SetItem(ItemType.Door)
-                .Pre("dead"+ ItemType.Door.ToString(), false)
-                .Pre("has"+ ItemType.Mace.ToString(), true)
-
-                .Effect("doorOpen", true)
-                .Effect("has"+ ItemType.Mace.ToString(), false)
-                .Effect("dead"+ ItemType.Mace.ToString(), true)
-                .Effect("dead"+ ItemType.Door.ToString(), true)
-                .Effect("accessible"+ ItemType.PastaFrola.ToString(), true)
-
-
+            new GoapAction("DrinkWater")
+                .SetCost(Mathf.Max(1f, drinkWaterCost))
+                .Pre("Thirsty", true)
+                .Pre("WaterAvailable", true)
+                .Pre("HasDrunk", false)
+                .Effect("HasDrunk", true)
         };
     }
 
-    void OnDrawGizmos()
+    public GoapState CreateGoalState(HunterGoal goal)
     {
-		Gizmos.color = Color.cyan;
-		foreach(var t in _debugRayList)
+        var target = new GoapState();
+
+        switch (goal)
         {
-			Gizmos.DrawRay(t.Item1, (t.Item2-t.Item1).normalized);
-			Gizmos.DrawCube(t.Item2+Vector3.up, Vector3.one*0.2f);
-		}
-	}
+            case HunterGoal.ProtectTerritory:
+                target.worldState.values["WolfDetected"] = false;
+                break;
+
+            case HunterGoal.SatisfyHunger:
+                target.worldState.values["HasEaten"] = true;
+                target.worldState.values["IsSick"] = false;
+                break;
+
+            case HunterGoal.EmergencyHunger:
+                target.worldState.values["HasEaten"] = true;
+                break;
+
+            case HunterGoal.RecoverHealth:
+                target.worldState.values["IsSick"] = false;
+                break;
+
+            case HunterGoal.SatisfyThirst:
+                target.worldState.values["HasDrunk"] = true;
+                break;
+        }
+
+        return target;
+    }
+
+    // Comprueba condiciones del GOAP tanto durante la planificacion como en la ejecucion.
+    public static bool Matches(GoapState current, Dictionary<string, bool> conditions)
+    {
+        return conditions.All(condition =>
+            current.worldState.values.TryGetValue(condition.Key, out bool value)
+            && value == condition.Value);
+    }
+
+    private static int Heuristic(GoapState current, GoapState target)
+    {
+        return target.worldState.values.Count(condition =>
+            !current.worldState.values.TryGetValue(condition.Key, out bool value)
+            || value != condition.Value);
+    }
+
+    public Queue<GoapAction> BuildPlan(GoapState initial, HunterGoal goal)
+    {
+        GoapState target = CreateGoalState(goal);
+
+        // Se sigue utilizando A* y el GOAP del package del profesor.
+        var result = Goap.Execute(
+            initial,
+            target,
+            current => Matches(current, target.worldState.values),
+            current => Heuristic(current, target),
+            CreatePossibleActionsList()
+        );
+
+        if (result == null)
+        {
+            Debug.LogWarning("[Hunter GOAP] No existe plan para " + goal, this);
+            return null;
+        }
+
+        var plan = new Queue<GoapAction>(result);
+
+        Debug.Log("[Hunter GOAP] Goal: " + goal, this);
+        Debug.Log("[Hunter GOAP] Plan: " +
+            string.Join(" -> ", plan.Select(action => action.Name)), this);
+        Debug.Log("[Hunter GOAP] Costo total: " +
+            plan.Sum(action => action.Cost), this);
+
+        return plan;
+    }
+
+    // Pruebas aisladas del planificador. El Hunter real consulta la Spatial Grid.
+    [ContextMenu("Test GOAP")]
+    private void TestGOAP()
+    {
+        var initial = new GoapState();
+        initial.worldState.values = new Dictionary<string, bool>
+        {
+            { "HasWeapon", false }, { "WeaponAvailable", true },
+            { "WolfDetected", true }, { "SheepAvailable", true },
+            { "MeatAvailable", true }, { "CampfireAvailable", true },
+            { "MedicineAvailable", true }, { "WaterAvailable", true },
+            { "Hungry", true }, { "Thirsty", false },
+            { "HasRawMeat", false }, { "HasCookedMeat", false },
+            { "HasEaten", false }, { "HasDrunk", false }, { "IsSick", false }
+        };
+
+        // Se desactivan las amenazas para aislar las pruebas de alimentacion.
+        initial.worldState.values["WolfDetected"] = false;
+        Debug.Log("TEST 1: Carne cocinada");
+        BuildPlan(initial, HunterGoal.SatisfyHunger);
+
+        initial.worldState.values["CampfireAvailable"] = false;
+        Debug.Log("TEST 2: Carne cruda + medicina");
+        BuildPlan(initial, HunterGoal.SatisfyHunger);
+
+        initial.worldState.values["CampfireAvailable"] = true;
+        Debug.Log("TEST 3: Hambre de emergencia");
+        BuildPlan(initial, HunterGoal.EmergencyHunger);
+
+        initial.worldState.values["WolfDetected"] = true;
+        Debug.Log("TEST 4: Cazar al lobo sin arma");
+        BuildPlan(initial, HunterGoal.ProtectTerritory);
+
+        initial.worldState.values["HasWeapon"] = true;
+        initial.worldState.values["WeaponAvailable"] = false;
+        Debug.Log("TEST 5: Cazar al lobo con arma");
+        BuildPlan(initial, HunterGoal.ProtectTerritory);
+    }
 }

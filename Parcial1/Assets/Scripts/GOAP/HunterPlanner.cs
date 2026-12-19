@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,170 +6,110 @@ public enum HunterGoal
 {
     ProtectTerritory,
     SatisfyHunger,
+    EmergencyHunger,
+    RecoverHealth,
     SatisfyThirst
 }
 
 public class HunterPlanner : MonoBehaviour
 {
-    [Header("Combat Costs")]
-    [Min(1f)] public float approachWolfCost = 2f;
+    [Header("Hunt")]
+    [Min(1f)] public float pickUpWeaponCost = 2f;
     [Min(1f)] public float attackWolfCost = 5f;
-
-    [Header("Food Costs")]
-    [Min(1f)] public float approachMeatCost = 2f;
-    [Min(1f)] public float eatMeatCost = 2f;
-    [Min(1f)] public float approachSheepCost = 3f;
     [Min(1f)] public float huntSheepCost = 7f;
 
-    [Header("Water Costs")]
-    [Min(1f)] public float approachWaterCost = 2f;
-    [Min(1f)] public float drinkWaterCost = 1f;
+    [Header("Food")]
+    [Min(1f)] public float collectMeatCost = 1f;
+    [Min(1f)] public float eatRawMeatCost = 1f;
+    [Min(1f)] public float cookMeatCost = 2f;
+    [Min(1f)] public float eatCookedMeatCost = 1f;
 
-    // ACCIONES POSIBLES
+    [Header("Health and water")]
+    [Min(1f)] public float takeMedicineCost = 100f;
+    [Min(1f)] public float drinkWaterCost = 3f;
 
-    private List<GoapAction> CreatePossibleActionsList()
+    public List<GoapAction> CreatePossibleActionsList()
     {
-        return new List<GoapAction>()
+        return new List<GoapAction>
         {
-            // Acercarse al lobo
-            CreateApproachAction(
-                "ApproachWolf",
-                approachWolfCost,
-                "NearWolf"
-            )
-            .Pre("WolfDetected", true),
+            new GoapAction("PickUpWeapon")
+                .SetCost(Mathf.Max(1f, pickUpWeaponCost))
+                .Pre("WeaponAvailable", true)
+                .Pre("HasWeapon", false)
+                .Effect("HasWeapon", true)
+                .Effect("WeaponAvailable", false),
 
-            // Atacar al lobo
             new GoapAction("AttackWolf")
-                .SetCost(attackWolfCost)
+                .SetCost(Mathf.Max(1f, attackWolfCost))
+                .Pre("HasWeapon", true)
                 .Pre("WolfDetected", true)
-                .Pre("NearWolf", true)
-                .Effect("WolfDetected", false)
-                .Effect("NearWolf", false),
+                .Effect("WolfDetected", false),
 
-            // Acercarse a la carne
-            CreateApproachAction(
-                "ApproachMeat",
-                approachMeatCost,
-                "NearMeat"
-            )
-            .Pre("Hungry", true)
-            .Pre("MeatAvailable", true)
-            .Pre("HasEaten", false),
+            new GoapAction("HuntSheep")
+                .SetCost(Mathf.Max(1f, huntSheepCost))
+                .Pre("Hungry", true)
+                .Pre("HasWeapon", true)
+                .Pre("SheepAvailable", true)
+                .Pre("HasRawMeat", false)
+                .Pre("HasEaten", false)
+                .Effect("SheepAvailable", false)
+                .Effect("HasRawMeat", true),
 
-            // Comer carne
-            new GoapAction("EatMeat")
-                .SetCost(eatMeatCost)
+            new GoapAction("CollectMeat")
+                .SetCost(Mathf.Max(1f, collectMeatCost))
                 .Pre("Hungry", true)
                 .Pre("MeatAvailable", true)
-                .Pre("NearMeat", true)
+                .Pre("HasRawMeat", false)
                 .Pre("HasEaten", false)
-                .Effect("HasEaten", true)
-                .Effect("MeatAvailable", false)
-                .Effect("NearMeat", false),
+                .Effect("HasRawMeat", true)
+                .Effect("MeatAvailable", false),
 
-            // Acercarse a la oveja
-            CreateApproachAction(
-                "ApproachSheep",
-                approachSheepCost,
-                "NearSheep"
-            )
-            .Pre("Hungry", true)
-            .Pre("SheepAvailable", true)
-            .Pre("HasEaten", false),
-
-            // Cazar oveja
-            new GoapAction("HuntSheep")
-                .SetCost(huntSheepCost)
+            new GoapAction("CookMeat")
+                .SetCost(Mathf.Max(1f, cookMeatCost))
                 .Pre("Hungry", true)
-                .Pre("SheepAvailable", true)
-                .Pre("NearSheep", true)
                 .Pre("HasEaten", false)
+                .Pre("HasRawMeat", true)
+                .Pre("HasCookedMeat", false)
+                .Pre("CampfireAvailable", true)
+                .Effect("HasRawMeat", false)
+                .Effect("HasCookedMeat", true),
+
+            new GoapAction("EatRawMeat")
+                .SetCost(Mathf.Max(1f, eatRawMeatCost))
+                .Pre("Hungry", true)
+                .Pre("HasEaten", false)
+                .Pre("HasRawMeat", true)
+                .Effect("HasRawMeat", false)
                 .Effect("HasEaten", true)
-                .Effect("SheepAvailable", false)
-                .Effect("NearSheep", false),
+                .Effect("IsSick", true),
 
-            // Acercarse al agua
-            CreateApproachAction(
-                "ApproachWater",
-                approachWaterCost,
-                "NearWater"
-            )
-            .Pre("Thirsty", true)
-            .Pre("WaterAvailable", true)
-            .Pre("HasDrunk", false),
+            new GoapAction("EatCookedMeat")
+                .SetCost(Mathf.Max(1f, eatCookedMeatCost))
+                .Pre("Hungry", true)
+                .Pre("HasEaten", false)
+                .Pre("HasCookedMeat", true)
+                .Effect("HasCookedMeat", false)
+                .Effect("HasEaten", true),
 
-            // Beber agua
+            new GoapAction("TakeMedicine")
+                .SetCost(Mathf.Max(1f, takeMedicineCost))
+                .Pre("IsSick", true)
+                .Pre("MedicineAvailable", true)
+                .Effect("IsSick", false)
+                .Effect("MedicineAvailable", false),
+
             new GoapAction("DrinkWater")
-                .SetCost(drinkWaterCost)
+                .SetCost(Mathf.Max(1f, drinkWaterCost))
                 .Pre("Thirsty", true)
                 .Pre("WaterAvailable", true)
-                .Pre("NearWater", true)
                 .Pre("HasDrunk", false)
                 .Effect("HasDrunk", true)
         };
     }
 
-    // ACCIONES DE MOVIMIENTO
-
-    private GoapAction CreateApproachAction(
-        string actionName,
-        float cost,
-        string nearTarget)
+    public GoapState CreateGoalState(HunterGoal goal)
     {
-        return new GoapAction(actionName)
-            .SetCost(cost)
-            .Pre(nearTarget, false)
-
-            // Al cambiar de objetivo dejamos de estar
-            // cerca de los objetivos anteriores
-            .Effect("NearWolf", false)
-            .Effect("NearMeat", false)
-            .Effect("NearSheep", false)
-            .Effect("NearWater", false)
-
-            .Effect(nearTarget, true);
-    }
-
-    // ESTADO INICIAL DEL MUNDO
-
-    public GoapState CreateInitialState(
-        bool wolfDetected,
-        bool meatAvailable,
-        bool sheepAvailable,
-        bool waterAvailable,
-        bool hungry,
-        bool thirsty)
-    {
-        GoapState initial = new GoapState();
-
-        initial.worldState.values = new Dictionary<string, bool>()
-        {
-            { "WolfDetected", wolfDetected },
-            { "MeatAvailable", meatAvailable },
-            { "SheepAvailable", sheepAvailable },
-            { "WaterAvailable", waterAvailable },
-
-            { "Hungry", hungry },
-            { "Thirsty", thirsty },
-
-            { "NearWolf", false },
-            { "NearMeat", false },
-            { "NearSheep", false },
-            { "NearWater", false },
-
-            { "HasEaten", false },
-            { "HasDrunk", false }
-        };
-
-        return initial;
-    }
-
-    // TARGET STATE
-
-    private GoapState CreateGoalState(HunterGoal goal)
-    {
-        GoapState target = new GoapState();
+        var target = new GoapState();
 
         switch (goal)
         {
@@ -180,6 +119,15 @@ public class HunterPlanner : MonoBehaviour
 
             case HunterGoal.SatisfyHunger:
                 target.worldState.values["HasEaten"] = true;
+                target.worldState.values["IsSick"] = false;
+                break;
+
+            case HunterGoal.EmergencyHunger:
+                target.worldState.values["HasEaten"] = true;
+                break;
+
+            case HunterGoal.RecoverHealth:
+                target.worldState.values["IsSick"] = false;
                 break;
 
             case HunterGoal.SatisfyThirst:
@@ -190,70 +138,87 @@ public class HunterPlanner : MonoBehaviour
         return target;
     }
 
-    // GENERAR PLAN
+    // Comprueba condiciones del GOAP tanto durante la planificacion como en la ejecucion.
+    public static bool Matches(GoapState current, Dictionary<string, bool> conditions)
+    {
+        return conditions.All(condition =>
+            current.worldState.values.TryGetValue(condition.Key, out bool value)
+            && value == condition.Value);
+    }
 
-    public Queue<GoapAction> BuildPlan(
-        GoapState initial,
-        HunterGoal goal)
+    private static int Heuristic(GoapState current, GoapState target)
+    {
+        return target.worldState.values.Count(condition =>
+            !current.worldState.values.TryGetValue(condition.Key, out bool value)
+            || value != condition.Value);
+    }
+
+    public Queue<GoapAction> BuildPlan(GoapState initial, HunterGoal goal)
     {
         GoapState target = CreateGoalState(goal);
 
-        List<GoapAction> actions = CreatePossibleActionsList();
-
-        var plan = Goap.Execute(
+        // Se sigue utilizando A* y el GOAP del package del profesor.
+        var result = Goap.Execute(
             initial,
             target,
-
-            // Satisfies: comprueba si se alcanzo el objetivo
-            current => target.worldState.values.All(
-                condition => condition.In(current.worldState.values)
-            ),
-
-            // Heuristica: cantidad de condiciones pendientes
-            current => target.worldState.values.Count(
-                condition => !condition.In(current.worldState.values)
-            ),
-
-            actions
+            current => Matches(current, target.worldState.values),
+            current => Heuristic(current, target),
+            CreatePossibleActionsList()
         );
 
-        if (plan == null)
+        if (result == null)
         {
-            Debug.LogWarning("[Hunter GOAP] No existe un plan valido");
+            Debug.LogWarning("[Hunter GOAP] No existe plan para " + goal, this);
             return null;
         }
 
-        Queue<GoapAction> actionQueue =
-            new Queue<GoapAction>(plan);
+        var plan = new Queue<GoapAction>(result);
 
-        // DEBUG DEL PLAN
-
-        Debug.Log("[Hunter GOAP] Goal: " + goal);
-
+        Debug.Log("[Hunter GOAP] Goal: " + goal, this);
         Debug.Log("[Hunter GOAP] Plan: " +
-            string.Join(" -> ",
-                actionQueue.Select(action => action.Name)));
-
+            string.Join(" -> ", plan.Select(action => action.Name)), this);
         Debug.Log("[Hunter GOAP] Costo total: " +
-            actionQueue.Sum(action => action.Cost));
+            plan.Sum(action => action.Cost), this);
 
-        return actionQueue;
+        return plan;
     }
 
-    // PRUEBA TEMPORAL DEL PLANNER
-
+    // Pruebas aisladas del planificador. El Hunter real consulta la Spatial Grid.
     [ContextMenu("Test GOAP")]
-    private void TestGoap()
+    private void TestGOAP()
     {
-        GoapState initial = CreateInitialState(
-            wolfDetected: false,
-            meatAvailable: true,
-            sheepAvailable: true,
-            waterAvailable: true,
-            hungry: true,
-            thirsty: false
-        );
+        var initial = new GoapState();
+        initial.worldState.values = new Dictionary<string, bool>
+        {
+            { "HasWeapon", false }, { "WeaponAvailable", true },
+            { "WolfDetected", true }, { "SheepAvailable", true },
+            { "MeatAvailable", true }, { "CampfireAvailable", true },
+            { "MedicineAvailable", true }, { "WaterAvailable", true },
+            { "Hungry", true }, { "Thirsty", false },
+            { "HasRawMeat", false }, { "HasCookedMeat", false },
+            { "HasEaten", false }, { "HasDrunk", false }, { "IsSick", false }
+        };
 
+        // Se desactivan las amenazas para aislar las pruebas de alimentacion.
+        initial.worldState.values["WolfDetected"] = false;
+        Debug.Log("TEST 1: Carne cocinada");
         BuildPlan(initial, HunterGoal.SatisfyHunger);
+
+        initial.worldState.values["CampfireAvailable"] = false;
+        Debug.Log("TEST 2: Carne cruda + medicina");
+        BuildPlan(initial, HunterGoal.SatisfyHunger);
+
+        initial.worldState.values["CampfireAvailable"] = true;
+        Debug.Log("TEST 3: Hambre de emergencia");
+        BuildPlan(initial, HunterGoal.EmergencyHunger);
+
+        initial.worldState.values["WolfDetected"] = true;
+        Debug.Log("TEST 4: Cazar al lobo sin arma");
+        BuildPlan(initial, HunterGoal.ProtectTerritory);
+
+        initial.worldState.values["HasWeapon"] = true;
+        initial.worldState.values["WeaponAvailable"] = false;
+        Debug.Log("TEST 5: Cazar al lobo con arma");
+        BuildPlan(initial, HunterGoal.ProtectTerritory);
     }
 }
