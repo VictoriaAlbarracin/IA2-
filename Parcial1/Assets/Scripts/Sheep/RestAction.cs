@@ -6,14 +6,24 @@ public class RestAction : IUtilityAction
 
     public float GetScore(Animal animal)
     {
-        if (animal.energy <= 30f) return 1000f;
+        // Priorizar necesidades urgentes
+        if (animal.thirst >= 70f || animal.hunger >= 85f)
+            return 0f;
+
+        // Mantener la accion hasta recuperar la energia
+        if (animal.CurrentAction == this && animal.energy < 99f)
+            return 1000f;
+
+        if (animal.energy <= 30f)
+            return 1000f;
+
         return 100f - animal.energy;
     }
 
     public void Execute(Animal animal)
     {
-        //buscamos el componente restzone
-        GameObject restZone = animal.BuscarRecurso<RestZone>(false,50f);
+        GameObject restZone =
+            animal.BuscarRecurso<RestZone>(false, 50f);
 
         if (restZone == null)
         {
@@ -21,14 +31,24 @@ public class RestAction : IUtilityAction
             return;
         }
 
-        if (Vector3.Distance(animal.transform.position, restZone.transform.position) > 2f)
+        Vector3 targetPosition = restZone.transform.position;
+        targetPosition.y = animal.transform.position.y;
+
+        if (Vector3.Distance(animal.transform.position, targetPosition) > 2f)
         {
-            animal.Movement(restZone.transform.position);
+            animal.Movement(targetPosition);
         }
         else
         {
-            animal.energy = 100f;
-            Debug.Log("ya descanse");
+            RestZone zone = restZone.GetComponent<RestZone>();
+
+            zone.RecoverEnergy(animal);
+
+            if (animal.energy >= 99f)
+            {
+                animal.energy = 100f;
+                Debug.Log("[Sheep] Energia recuperada");
+            }
         }
     }
 }

@@ -280,36 +280,37 @@ public class Wolf : Animal
         };
 
         // ESTADO 5: REST
-
         restState.OnEnter += trigger =>
         {
-            Debug.Log("[Wolf FSM] yendo al estado REST");
-
+            Debug.Log("[Wolf FSM] Yendo al estado REST");
             _currentTarget = FindClosestRestZone();
         };
 
         restState.OnUpdate += () =>
         {
-            if (_currentTarget == null)
+            if (_currentTarget == null ||
+                !_currentTarget.gameObject.activeInHierarchy)
             {
                 _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 return;
             }
 
-            if (Vector3.Distance(transform.position, _currentTarget.position) > 2.5f)
+            Vector3 targetPosition = _currentTarget.position;
+            targetPosition.y = transform.position.y;
+
+            if (Vector3.Distance(transform.position, targetPosition) > 2.5f)
             {
-                Movement(_currentTarget.position);
+                Movement(targetPosition);
             }
             else
             {
-                energy += Time.deltaTime * 25f;
+                RestZone zone = _currentTarget.GetComponent<RestZone>();
+
+                zone.RecoverEnergy(this);
 
                 if (energy >= 100f)
                 {
-                    energy = 100f;
-
-                    Debug.Log("[Wolf] descanse");
-
+                    Debug.Log("[Wolf] Energia recuperada");
                     _fsm.TriggerInput(WolfTrigger.StartPatrol);
                 }
             }
@@ -317,8 +318,7 @@ public class Wolf : Animal
 
         restState.OnExit += trigger =>
         {
-            Debug.Log("[Wolf FSM] saliendo de estado REST");
-
+            Debug.Log("[Wolf FSM] Saliendo de estado REST");
             _currentTarget = null;
         };
 

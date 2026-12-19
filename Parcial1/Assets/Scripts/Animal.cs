@@ -21,6 +21,7 @@ public abstract class Animal : MonoBehaviour
 
     protected List<IUtilityAction> _actions;
     protected IUtilityAction _currentAction;
+    public IUtilityAction CurrentAction => _currentAction;
 
     protected virtual void Start()
     {
