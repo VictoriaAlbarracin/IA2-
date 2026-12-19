@@ -21,7 +21,7 @@ public class GridControllerWindow : EditorWindow
         style = new GUIStyle();
         style.alignment = TextAnchor.MiddleCenter;
         style.fontSize = 20;
-        grid = FindObjectOfType<SpatialGrid>();
+        grid = FindFirstObjectByType<SpatialGrid>();
         maxSize = new Vector2(500, 375);
         minSize = new Vector2(500, 375);
     }
