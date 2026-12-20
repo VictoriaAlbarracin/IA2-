@@ -30,9 +30,9 @@ public abstract class Animal : MonoBehaviour
 
     protected virtual void Update()
     {
-        hunger += Time.deltaTime * 3f;
-        thirst += Time.deltaTime * 4f;
-        energy -= Time.deltaTime * 2f;
+        hunger += Time.deltaTime * 2f;
+        thirst += Time.deltaTime * 3f;
+        energy -= Time.deltaTime * 1.5f;
 
         hunger = Mathf.Clamp(hunger, 0f, 100f);
         thirst = Mathf.Clamp(thirst, 0f, 100f);

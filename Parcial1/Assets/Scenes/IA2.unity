@@ -5627,7 +5627,7 @@ MonoBehaviour:
   collectMeatCost: 1
   eatRawMeatCost: 1
   cookMeatCost: 2
-  eatCookedMeatCost: 1
+  eatCookedMeatCost: 2
   takeMedicineCost: 15
   drinkWaterCost: 1
 --- !u!136 &1016742587
