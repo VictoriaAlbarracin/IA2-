@@ -21,6 +21,7 @@ public class Hunter : Animal
     [Header("Needs")]
     [SerializeField] private float _hungerThreshold = 30f;
     [SerializeField] private float _thirstThreshold = 40f;
+    [SerializeField] private float _criticalThirstThreshold = 60f;
     [SerializeField] private float _emergencyHungerThreshold = 85f;
     [SerializeField] private float _cookedNutrition = 65f;
     [SerializeField] private float _rawNutrition = 45f;
@@ -29,6 +30,13 @@ public class Hunter : Animal
     [SerializeField] private float _cookingDuration = 2f;
     [Min(0f)]
     [SerializeField] private float _sickEnergyLoss = 3f;
+    [SerializeField] private float _medicineHungerReduction = 40f;
+
+    [Header("Rest")]
+    [SerializeField] private float _restThreshold = 30f;
+
+    private bool _isResting;
+    private GameObject _restTarget;
 
     [Header("Inventory and health")]
     [SerializeField] private bool _hasWeapon;
@@ -61,6 +69,7 @@ public class Hunter : Animal
     private bool _hasEaten;
     private bool _hasDrunk;
     private float _nextPlanningTime;
+    private float _nextUrgencyCheckTime;
     private float _actionStartTime;
     private float _performStartTime;
 
@@ -110,7 +119,6 @@ public class Hunter : Animal
         SetVisual(_equippedWeaponVisual, _hasWeapon);
         SetVisual(_sickVisual, _isSick);
     }
-
     private void ConfigureActions()
     {
         // Las acciones con objetivo fisico necesitan desplazamiento.
@@ -139,7 +147,6 @@ public class Hunter : Animal
             { "DrinkWater", DrinkWater }
         };
     }
-
     private void ConfigureFSM()
     {
         var idle = new State<HunterTrigger>("Idle");
@@ -171,21 +178,63 @@ public class Hunter : Animal
 
     protected override void EvaluateAction()
     {
+        // Consecuencia de estar enfermo.
         if (_isSick)
-            energy = Mathf.Max(0f, energy - _sickEnergyLoss * Time.deltaTime);
-
-        // Si el plan de alimentacion segura demora demasiado, permite
-        // cambiar al objetivo de emergencia antes de completar el plan.
-        if (hunger >= _emergencyHungerThreshold
-            && !string.IsNullOrEmpty(_currentGoalName)
-            && !_hasEaten
-            && _currentGoal == HunterGoal.SatisfyHunger)
         {
-            OnActionFailed?.Invoke("Hambre critica: se requiere un nuevo plan");
-            return;
+            energy = Mathf.Max(
+                0f,
+                energy - _sickEnergyLoss * Time.deltaTime
+            );
+        }
+
+        // Comprobar necesidades urgentes a intervalos.
+        if (Time.time >= _nextUrgencyCheckTime)
+        {
+            _nextUrgencyCheckTime = Time.time + _planningInterval;
+
+            if (CheckUrgentNeeds())
+                return;
         }
 
         _fsm?.Update();
+    }
+
+    private bool CheckUrgentNeeds()
+    {
+        // No hay un plan activo para cancelar.
+        if (string.IsNullOrEmpty(_currentGoalName))
+            return false;
+
+        // La sed critica puede interrumpir cualquier otro goal,
+        // siempre que haya agua disponible en el entorno.
+        if (thirst >= _criticalThirstThreshold &&
+            _currentGoal != HunterGoal.SatisfyThirst)
+        {
+            GameObject water =
+                BuscarRecurso<Water>(false, _resourceSearchRadius);
+
+            if (IsValidTarget(water))
+            {
+                OnActionFailed?.Invoke(
+                    "Sed critica: prioridad de supervivencia"
+                );
+
+                return true;
+            }
+        }
+        // Cambiar de alimentacion segura a alimentacion de emergencia.
+        if (hunger >= _emergencyHungerThreshold &&
+            _currentGoal == HunterGoal.SatisfyHunger &&
+            !_hasEaten)
+        {
+            OnActionFailed?.Invoke(
+                "Hambre critica: se requiere un nuevo plan"
+            );
+
+            return true;
+        }
+
+        return false;
     }
 
     private void IdleUpdate()
@@ -195,6 +244,10 @@ public class Hunter : Animal
             StartNextAction();
             return;
         }
+
+        // Mantener el descanso hasta recuperar energia
+        if (TryRest())
+            return;
 
         if (Time.time >= _nextPlanningTime)
         {
@@ -207,13 +260,8 @@ public class Hunter : Animal
             }
         }
 
-        // Se conserva el descanso anterior, fuera del GOAP por ahora.
-        if (energy <= 30f)
-            _restAction.Execute(this);
-        else
-            _patrolAction.Execute(this);
+        _patrolAction.Execute(this);
     }
-
     private void ObserveWorld()
     {
         _wolfTarget = BuscarRecurso<Wolf>(false, _detectionRadius);
@@ -263,13 +311,13 @@ public class Hunter : Animal
         bool criticalHunger = hunger >= _emergencyHungerThreshold && foodAvailable;
         bool hungry = hunger >= _hungerThreshold && foodAvailable;
 
-        if (thirsty && thirst >= 85f)
+        if (thirsty && thirst >= _criticalThirstThreshold)
             yield return HunterGoal.SatisfyThirst;
 
         if (criticalHunger)
             yield return HunterGoal.EmergencyHunger;
 
-        if (thirsty && thirst < 85f)
+        if (thirsty && thirst < _criticalThirstThreshold)
             yield return HunterGoal.SatisfyThirst;
 
         if (hungry && !criticalHunger && hunger >= 70f)
@@ -304,7 +352,7 @@ public class Hunter : Animal
             _plan = candidate;
             _currentGoal = goal;
             _currentGoalName = goal.ToString();
-            DebugPlan = string.Join("\n", candidate.Select( action => $"{action.Name} - Costo: {action.Cost}"
+            DebugPlan = string.Join("\n", candidate.Select(action => $"{action.Name} - Costo: {action.Cost}"
             ));
 
             DebugPlanCost = candidate.Sum(action => action.Cost);
@@ -372,8 +420,7 @@ public class Hunter : Animal
 
         Movement(_currentTarget.transform.position);
     }
-
-    private void PerformUpdate()
+   private void PerformUpdate()
     {
         if (_currentGoapAction == null)
         {
@@ -412,7 +459,6 @@ public class Hunter : Animal
         _performActions[_currentActionName](_currentTarget);
         OnActionCompleted?.Invoke();
     }
-
     private void PickUpWeapon(GameObject target)
     {
         _hasWeapon = true;
@@ -444,7 +490,6 @@ public class Hunter : Animal
         _hasRawMeat = false;
         _hasCookedMeat = true;
     }
-
     private void EatRawMeat(GameObject target)
     {
         _hasRawMeat = false;
@@ -463,10 +508,13 @@ public class Hunter : Animal
     private void TakeMedicine(GameObject target)
     {
         float delay = target.GetComponent<HunterMedicine>().respawnDelay;
+
         SetSick(false);
+
+        hunger = Mathf.Max(0f, hunger - _medicineHungerReduction);
+
         ConsumeResource(target, delay);
     }
-
     private void DrinkWater(GameObject target)
     {
         Water water = target.GetComponent<Water>();
@@ -487,6 +535,67 @@ public class Hunter : Animal
             ResourceRespawner.Instance.RespawnAfterDelay(target, delay);
         else
             target.SetActive(false);
+    }
+
+    private bool TryRest()
+    {
+        // Comprobar si necesita empezar a descansar
+        if (!_isResting && energy > _restThreshold)
+            return false;
+
+        // Interrumpir el descanso por necesidades prioritarias
+        if (thirst >= _thirstThreshold || hunger >= 70f)
+        {
+            StopRest();
+            return false;
+        }
+
+        // Buscar una zona y mantenerla como objetivo
+        if (!IsValidTarget(_restTarget))
+        {
+            _restTarget = BuscarRecurso<RestZone>(
+                false, _resourceSearchRadius
+            );
+        }
+
+        if (!IsValidTarget(_restTarget))
+        {
+            StopRest();
+            return false;
+        }
+
+        _isResting = true;
+
+        Vector3 targetPosition = _restTarget.transform.position;
+        targetPosition.y = transform.position.y;
+
+        // Desplazarse hasta la zona de descanso
+        if (Vector3.Distance(transform.position, targetPosition) > 2f)
+        {
+            Movement(targetPosition);
+            return true;
+        }
+
+        // Permanecer quieto y recuperar energia
+        RestZone zone = _restTarget.GetComponent<RestZone>();
+
+        zone.RecoverEnergy(this);
+
+        if (energy >= 99f)
+        {
+            energy = 100f;
+            StopRest();
+
+            Debug.Log("[Hunter] Energia recuperada");
+        }
+
+        return true;
+    }
+
+    private void StopRest()
+    {
+        _isResting = false;
+        _restTarget = null;
     }
 
     private void CompleteAction()
