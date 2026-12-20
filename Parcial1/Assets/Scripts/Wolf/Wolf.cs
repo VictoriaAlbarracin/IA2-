@@ -15,6 +15,11 @@ public class Wolf : Animal
     public float attackRange = 1.5f;
     public float huntSpeedMultiplier = 1.35f;
 
+    [Header("Respawn")]
+    [SerializeField] private float _respawnDelay = 15f;
+
+    private Vector3 _initialPosition;
+
     private Transform _currentTarget;
     private Transform _currentWaypoint;
     private float _baseSpeed;
@@ -22,6 +27,12 @@ public class Wolf : Animal
     // Eventos donde la suscripcion cambia segun el estado actual
     public event Action<Sheep> OnPreySpotted;
     public event Action<Meat> OnMeatSpotted;
+
+    protected override void Start()
+    {
+        _initialPosition = transform.position;
+        base.Start();
+    }
 
     protected override void InitBrain()
     {
@@ -400,9 +411,42 @@ public class Wolf : Animal
 
         return restObj != null ? restObj.transform : null;
     }
+    public void KilledByHunter()
+    {
+        if (!gameObject.activeInHierarchy)
+            return;
+
+        // Reiniciar necesidades
+        hunger = 0f;
+        thirst = 0f;
+        energy = 100f;
+
+        // Reiniciar FSM
+        _fsm.TriggerInput(WolfTrigger.StartPatrol);
+
+        _currentTarget = null;
+        _currentWaypoint = null;
+        speed = _baseSpeed;
+
+        // Volver a la posicion inicial
+        transform.position = _initialPosition;
+
+        Debug.Log("[Wolf] El Hunter me cazo");
+
+        // Respawn
+        if (ResourceRespawner.Instance != null)
+        {
+            ResourceRespawner.Instance.RespawnAfterDelay(
+                gameObject, _respawnDelay
+            );
+        }
+        else
+        {
+            Die();
+        }
+    }
 
     // GIZMOS
-
     private void OnDrawGizmos()
     {
         // Rango de deteccion

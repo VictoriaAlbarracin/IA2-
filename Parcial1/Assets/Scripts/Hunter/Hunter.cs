@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using IA2;
+using System.Linq;
 
 [RequireComponent(typeof(HunterPlanner))]
 public class Hunter : Animal
@@ -72,6 +73,24 @@ public class Hunter : Animal
     public event Action OnActionCompleted;
     public event Action<string> OnActionFailed;
 
+    #region Debug del GOAP 
+    public string DebugGoal =>
+    string.IsNullOrEmpty(_currentGoalName)
+        ? "Sin objetivo GOAP"
+        : _currentGoalName;
+
+    public string DebugAction =>
+        _currentGoapAction == null
+            ? "Sin accion GOAP"
+            : $"{_currentGoapAction.Name} (Costo: {_currentGoapAction.Cost})";
+
+    public string DebugPlan { get; private set; } = "Sin plan";
+
+    public float DebugPlanCost { get; private set; }
+
+    public string DebugPlanStatus { get; private set; } = "Esperando";
+
+    #endregion
     protected override void InitBrain()
     {
         _planner = GetComponent<HunterPlanner>();
@@ -285,6 +304,12 @@ public class Hunter : Animal
             _plan = candidate;
             _currentGoal = goal;
             _currentGoalName = goal.ToString();
+            DebugPlan = string.Join("\n", candidate.Select( action => $"{action.Name} - Costo: {action.Cost}"
+            ));
+
+            DebugPlanCost = candidate.Sum(action => action.Cost);
+
+            DebugPlanStatus = "En ejecucion";
             return true;
         }
 
@@ -397,7 +422,7 @@ public class Hunter : Animal
 
     private void AttackWolf(GameObject target)
     {
-        target.GetComponent<Wolf>().Die();
+        target.GetComponent<Wolf>().KilledByHunter();
     }
 
     private void HuntSheep(GameObject target)
@@ -474,6 +499,7 @@ public class Hunter : Animal
 
         if (_plan.Count == 0)
         {
+            DebugPlanStatus = "Completado";
             Debug.Log("[Hunter GOAP] Goal completed: " + _currentGoalName, this);
             _currentGoalName = string.Empty;
             _nextPlanningTime = Time.time + _planningInterval;
@@ -484,6 +510,7 @@ public class Hunter : Animal
 
     private void FailAction(string reason)
     {
+        DebugPlanStatus = "Cancelado - Replanificando";
         Debug.LogWarning("[Hunter GOAP] Action failed: " + reason
             + " | Replanificando", this);
 
