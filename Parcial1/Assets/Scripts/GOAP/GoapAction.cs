@@ -3,10 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Esta parte transformado en utilizar Funcs, pero por ahora hay una mezcla
-/// </summary>
-public class GoapAction
+public class GoapAction //define q condicion se tienen q cumplir para cada accion
 {
     public Dictionary<string, bool> preconditions { get; private set; }
 
@@ -17,7 +14,6 @@ public class GoapAction
 
     public float Cost { get; private set; }
 
-    public ItemType item;
     public string Name { get; private set; }
 
     public GoapAction(string name)
@@ -28,7 +24,6 @@ public class GoapAction
         preconditions = new Dictionary<string, bool>();
         effects = new Dictionary<string, bool>();
 
-        //Para que funcione en la mezcla se hizo esto, pero se le podria settear a cada Action su propia logica de effect
         Effects = (s) =>
         {
             foreach (var item in effects)
@@ -71,9 +66,4 @@ public class GoapAction
         return this;
     }
 
-    public GoapAction SetItem(ItemType type)
-    {
-        item = type;
-        return this;
-    }
 }

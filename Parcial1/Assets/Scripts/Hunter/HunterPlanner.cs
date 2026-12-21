@@ -30,7 +30,7 @@ public class HunterPlanner : MonoBehaviour
 
     public List<GoapAction> CreatePossibleActionsList()
     {
-        return new List<GoapAction>
+        return new List<GoapAction> //donde definimos los costos, precondiciones y efectos para cada accion
         {
             new GoapAction("PickUpWeapon")
                 .SetCost(Mathf.Max(1f, pickUpWeaponCost))
@@ -54,7 +54,7 @@ public class HunterPlanner : MonoBehaviour
                 .Pre("HasEaten", false)
                 .Effect("SheepAvailable", false)
                 .Effect("HasRawMeat", true),
-new GoapAction("CollectMeat")
+            new GoapAction("CollectMeat")
                 .SetCost(Mathf.Max(1f, collectMeatCost))
                 .Pre("Hungry", true)
                 .Pre("MeatAvailable", true)
@@ -105,7 +105,7 @@ new GoapAction("CollectMeat")
                 .Effect("HasDrunk", true)
         };
     }
-    public GoapState CreateGoalState(HunterGoal goal)
+    public GoapState CreateGoalState(HunterGoal goal) //recibe un goal (objetivo) y crea el estado objetivo
     {
         var target = new GoapState();
 
@@ -136,7 +136,7 @@ new GoapAction("CollectMeat")
         return target;
     }
 
-    // Comprueba condiciones del GOAP tanto durante la planificacion como en la ejecucion.
+    //comprueba las condiciones durante la planificacion y en la ejecucion.
     public static bool Matches(GoapState current, Dictionary<string, bool> conditions)
     {
         return conditions.All(condition =>

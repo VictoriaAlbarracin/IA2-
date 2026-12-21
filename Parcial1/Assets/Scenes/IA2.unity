@@ -5592,7 +5592,6 @@ MonoBehaviour:
   _hasRawMeat: 0
   _hasCookedMeat: 0
   _isSick: 0
-  _equippedWeaponVisual: {fileID: 0}
   _sickVisual: {fileID: 1764959085}
   _currentGoalName: 
   _currentActionName: 

@@ -333,7 +333,6 @@ public class Wolf : Animal
             _currentTarget = null;
         };
 
-        // Inicializacion de la State Machine
         _fsm = new WolfStateMachine<WolfTrigger>(patrolState);
     }
 
